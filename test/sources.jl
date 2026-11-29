@@ -47,6 +47,7 @@ end
             )
             sol = solve(prob, Rodas4())
             @test successful_retcode(sol)
+            @test sol(1.0; idxs = x) ≈ 2.0
             @test sol(1.0; idxs = selector.speed.u) === 2.0
             if :isSpeedValid in fields
                 @test sol(1.0; idxs = selector.isSpeedValid.u) === is_speed_valid
