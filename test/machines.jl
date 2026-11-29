@@ -123,6 +123,10 @@ end
     expected_torque_magnitude = sqrt(3) * pp * lambda * Iq
     @test abs(sol[sys.machine.tau_e][end]) ≈ expected_torque_magnitude rtol = 1.0e-3
     @test sol[sys.machine.tau_e][end] ≈ -expected_torque_magnitude rtol = 1.0e-3
+    @test sol[sys.machine.support.tau][end] ≈ -expected_torque_magnitude rtol = 1.0e-3
+    @test sol[sys.machine.psi_a][end] ≈ lambda atol = 1.0e-10
+    @test sol[sys.machine.psi_b][end] ≈ -lambda / 2 - Ls * Iq atol = 1.0e-10
+    @test sol[sys.machine.psi_c][end] ≈ -lambda / 2 + Ls * Iq atol = 1.0e-10
     # isolated wye: phase currents sum to zero
     @test abs(
         sol[sys.machine.i_a][end] + sol[sys.machine.i_b][end] +
