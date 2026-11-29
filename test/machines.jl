@@ -22,6 +22,11 @@ Dr = 1.0e-4
     # Spin the shaft at a fixed speed; the PM back-EMF is then a balanced
     # 3-phase set of amplitude lambda*p*w0 (independent of stator load,
     # since e_x is an explicit function of speed and rotor angle).
+    R = 0.7
+    Ls = 1.2e-3
+    lambda = 0.012
+    pp = 3
+    Dr = 1.5e-4
     w0 = 100.0
     load_resistance = 10.0
     electrical_speed = pp * w0
