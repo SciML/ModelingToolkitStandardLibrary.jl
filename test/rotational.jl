@@ -310,6 +310,67 @@ end
     # Plots.plot(sol; vars=[inertia1.w, inertia2.w])
 end
 
+@testset "absolute angular acceleration sensor" begin
+    @component function DrivenInertia(; name, measure)
+        systems = @named begin
+            torque = Torque()
+            inertia = Inertia(J = 2, phi = 0.4, w = -0.4)
+            sine = Blocks.Sine(amplitude = 6, frequency = 0.5)
+        end
+        eqs = [connect(sine.output, torque.tau)]
+        if measure
+            @named sensor = AccSensor()
+            @named measured = Blocks.RealInput()
+            append!(systems, [sensor, measured])
+            push!(eqs, connect(torque.flange, inertia.flange_a, sensor.flange))
+            push!(eqs, connect(sensor.a, measured))
+        else
+            push!(eqs, connect(torque.flange, inertia.flange_a))
+        end
+        return System(eqs, t, [], []; name, systems)
+    end
+
+    @mtkcompile control = DrivenInertia(measure = false)
+    @mtkcompile instrumented = DrivenInertia(measure = true)
+    tspan = (0.0, 2.0)
+    reference = solve(ODEProblem(control, [], tspan), Tsit5(); abstol = 1.0e-10, reltol = 1.0e-10)
+    sol = solve(ODEProblem(instrumented, [], tspan), Tsit5(); abstol = 1.0e-10, reltol = 1.0e-10)
+    @test SciMLBase.successful_retcode(reference)
+    @test SciMLBase.successful_retcode(sol)
+
+    peaks = [0.5, 1.5]
+    @test sol(peaks, idxs = instrumented.sensor.a.u).u ≈ [3.0, -3.0]
+    @test sol(peaks, idxs = instrumented.measured.u).u ≈ [3.0, -3.0]
+    @test all(iszero, sol[instrumented.sensor.flange.tau])
+
+    times = 0:0.25:2
+    expected_speed = -0.4 .+ (3 / π) .* (1 .- cospi.(times))
+    @test reference(times, idxs = control.inertia.w).u ≈ expected_speed
+    @test sol(times, idxs = instrumented.inertia.w).u ≈ expected_speed
+    @test sol(times, idxs = instrumented.inertia.phi).u ≈ reference(times, idxs = control.inertia.phi).u
+
+    @component function FixedShaft(; name)
+        systems = @named begin
+            fixed = Fixed()
+            drive = ConstantTorque(tau_constant = -6)
+            sensor = AccSensor()
+            measured = Blocks.RealInput()
+        end
+        eqs = [
+            connect(fixed.flange, drive.flange, sensor.flange),
+            connect(sensor.a, measured),
+        ]
+        return System(eqs, t, [], []; name, systems)
+    end
+
+    @mtkcompile fixed_shaft = FixedShaft()
+    fixed_sol = solve(ODEProblem(fixed_shaft, [], tspan), Tsit5())
+    @test SciMLBase.successful_retcode(fixed_sol)
+    @test all(iszero, fixed_sol[fixed_shaft.measured.u])
+    @test all(iszero, fixed_sol[fixed_shaft.sensor.flange.tau])
+    @test all(==(-6), fixed_sol[fixed_shaft.fixed.flange.tau])
+end
+
 @testset "Position" begin
     @component function TestPosition(; name)
         systems = @named begin

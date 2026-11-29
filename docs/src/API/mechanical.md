@@ -57,6 +57,7 @@ Position
 ```@docs
 AngleSensor
 SpeedSensor
+AccSensor
 TorqueSensor
 RelSpeedSensor
 ```
