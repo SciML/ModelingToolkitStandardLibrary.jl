@@ -21,7 +21,6 @@ struct BusSelectSample
 end
 
 @testset "BusSelect" begin
-    sample = BusSelectSample(2.0, true)
     @parameters speed valid::Bool
     @variables x(t)
     @named source = Blocks.StructOutput(structdef = BusSelectSample)
@@ -41,14 +40,17 @@ end
             t; systems = [source, selector]
         )
         compiled = mtkcompile(model)
-        prob = ODEProblem(
-            compiled, [x => 0.0, speed => sample.speed, valid => sample.isSpeedValid], (0.0, 1.0)
-        )
-        sol = solve(prob, Rodas4())
-        @test successful_retcode(sol)
-        @test sol(1.0; idxs = selector.speed.u) === 2.0
-        if :isSpeedValid in fields
-            @test sol(1.0; idxs = selector.isSpeedValid.u) === true
+        for is_speed_valid in (true, false)
+            sample = BusSelectSample(2.0, is_speed_valid)
+            prob = ODEProblem(
+                compiled, [x => 0.0, speed => sample.speed, valid => sample.isSpeedValid], (0.0, 1.0)
+            )
+            sol = solve(prob, Rodas4())
+            @test successful_retcode(sol)
+            @test sol(1.0; idxs = selector.speed.u) === 2.0
+            if :isSpeedValid in fields
+                @test sol(1.0; idxs = selector.isSpeedValid.u) === is_speed_valid
+            end
         end
     end
 
@@ -59,6 +61,9 @@ end
     end
     @test_throws ArgumentError Blocks.BusSelect(
         name = :invalid, structdef = typeof((; label = "")), selected_fields = [:label]
+    )
+    @test_throws ArgumentError Blocks.BusSelect(
+        name = :invalid, structdef = typeof((; inputbus = 0.0)), selected_fields = [:inputbus]
     )
 end
 
