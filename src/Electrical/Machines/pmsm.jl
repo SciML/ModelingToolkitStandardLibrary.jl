@@ -12,12 +12,19 @@ point is internal and isolated (`i_a + i_b + i_c = 0`). The shaft is a
 electromechanical element (it is the magnet-excited, three-phase
 generalisation of the `EMF` component).
 
-Per-phase stator equation (`x ∈ {a, b, c}`, electrical angle
-`θ = p·φ`, magnet flux linkage `ψ_x = lambda·cos(θ - kₓ·2π/3)`):
+Rotor inertia follows the absolute shaft acceleration. Back-EMF and viscous
+drag use the shaft speed relative to the support.
+
+For phase `x ∈ {a, b, c}`, the electrical angle is `θ = p·φ` and the phase
+indices are `k_a = 0`, `k_b = 1`, and `k_c = -1`. The stator voltage equation
+uses the permanent-magnet flux linkage `ψ_pm,x`.
 
 ```
-pin_x.v - v_star = R·i_x + Ls·d(i_x)/dt + d(ψ_x)/dt
+ψ_pm,x = lambda·cos(θ - kₓ·2π/3)
+pin_x.v - v_star = R·i_x + Ls·d(i_x)/dt + d(ψ_pm,x)/dt
 ```
+
+The observable `psi_x` is the total phase flux linkage `Ls·i_x + ψ_pm,x`.
 
 Electromagnetic torque is taken in the flux form (no division by speed, so it
 is well posed through standstill):
@@ -33,7 +40,7 @@ is well posed through standstill):
   - `i_a(t)`, `i_b(t)`, `i_c(t)`: [`A`] Stator phase currents
   - `tau_e(t)`: [`N·m`] Electromagnetic (air-gap) torque
   - `e_a(t)`, `e_b(t)`, `e_c(t)`: [`V`] Permanent-magnet back-EMF
-  - `psi_a(t)`, `psi_b(t)`, `psi_c(t)`: [`Wb`] Stator flux linkage
+  - `psi_a(t)`, `psi_b(t)`, `psi_c(t)`: [`Wb`] Total stator phase flux linkage
 
 # Connectors
 
