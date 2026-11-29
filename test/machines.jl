@@ -23,6 +23,8 @@ Dr = 1.0e-4
     # 3-phase set of amplitude lambda*p*w0 (independent of stator load,
     # since e_x is an explicit function of speed and rotor angle).
     w0 = 100.0
+    load_resistance = 10.0
+    electrical_speed = pp * w0
     A = lambda * pp * w0                      # expected back-EMF amplitude
 
     systems = @named begin
@@ -33,9 +35,9 @@ Dr = 1.0e-4
         speed = Speed(exact = true)
         wref = Constant(k = w0)
         fixed = Fixed()
-        ra = Resistor(R = 10.0)
-        rb = Resistor(R = 10.0)
-        rc = Resistor(R = 10.0)
+        ra = Resistor(R = load_resistance)
+        rb = Resistor(R = load_resistance)
+        rc = Resistor(R = load_resistance)
         ground = Ground()
     end
     connections = [
@@ -50,16 +52,16 @@ Dr = 1.0e-4
     @named model = System(connections, t; systems)
     sys = mtkcompile(model)
     prob = ODEProblem(sys, unknowns(sys) .=> 0.0, (0.0, 0.1))
-    sol = solve(prob, Rodas4())
+    sol = solve(prob, Rodas4(); abstol = 1.0e-9, reltol = 1.0e-7)
     @test sol.retcode == Success
 
-    # steady window (speed is imposed → reached immediately)
-    mask = sol.t .> 0.03
-    ea = sol[sys.machine.e_a][mask]
-    eb = sol[sys.machine.e_b][mask]
-    ec = sol[sys.machine.e_c][mask]
+    # Uniform samples over one electrical period after the current transient.
+    times = range(0.03; step = 2 * pi / (256 * electrical_speed), length = 256)
+    ea = sol.(times; idxs = sys.machine.e_a)
+    eb = sol.(times; idxs = sys.machine.e_b)
+    ec = sol.(times; idxs = sys.machine.e_c)
 
-    # amplitude over a window spanning several electrical periods
+    # amplitude over a full electrical period
     @test maximum(ea) ≈ A rtol = 2.0e-2
     @test minimum(ea) ≈ -A rtol = 2.0e-2
     # balanced 3-phase invariant (sampling-robust): Σ e² = 3/2 · A²
@@ -67,6 +69,21 @@ Dr = 1.0e-4
     # isolated wye: phase currents sum to zero
     sumi = sol[sys.machine.i_a] .+ sol[sys.machine.i_b] .+ sol[sys.machine.i_c]
     @test maximum(abs.(sumi)) < 1.0e-8
+
+    total_resistance = R + load_resistance
+    reactance = electrical_speed * Ls
+    current_amplitude = A / hypot(total_resistance, reactance)
+    phase_lag = atan(reactance, total_resistance)
+    ia = sol.(times; idxs = sys.machine.i_a)
+    ib = sol.(times; idxs = sys.machine.i_b)
+    ic = sol.(times; idxs = sys.machine.i_c)
+    for (current, phase_offset) in zip((ia, ib, ic), (0.0, -2 * pi / 3, 2 * pi / 3))
+        expected = current_amplitude .* sin.(electrical_speed .* times .+ phase_offset .- phase_lag)
+        @test maximum(abs, current .- expected) < 0.005 * current_amplitude
+    end
+    shaft_power = w0 .* sol.(times; idxs = sys.machine.flange.tau)
+    electrical_dissipation = total_resistance * avg(ia .^ 2 .+ ib .^ 2 .+ ic .^ 2)
+    @test avg(shaft_power) ≈ electrical_dissipation + Dr * w0^2 rtol = 5.0e-3
 end
 
 @testset "PMSM: locked-rotor q-axis torque" begin
@@ -75,7 +92,7 @@ end
     Iq = 5.0
 
     # Single line-to-line current source (pin_b -> pin_c) gives
-    # i_b = +Iq, i_c = -Iq, i_a = 0 -- consistent with the isolated wye
+    # i_b = -Iq, i_c = +Iq, i_a = 0 -- consistent with the isolated wye
     # (3 sources would make Σi = 0 redundant -> structurally singular).
     systems = @named begin
         machine = PMSM(
@@ -103,7 +120,9 @@ end
     sol = solve(prob, Rodas4())
     @test sol.retcode == Success
 
-    @test abs(sol[sys.machine.tau_e][end]) ≈ sqrt(3) * pp * lambda * Iq rtol = 1.0e-3
+    expected_torque_magnitude = sqrt(3) * pp * lambda * Iq
+    @test abs(sol[sys.machine.tau_e][end]) ≈ expected_torque_magnitude rtol = 1.0e-3
+    @test sol[sys.machine.tau_e][end] ≈ -expected_torque_magnitude rtol = 1.0e-3
     # isolated wye: phase currents sum to zero
     @test abs(
         sol[sys.machine.i_a][end] + sol[sys.machine.i_b][end] +
