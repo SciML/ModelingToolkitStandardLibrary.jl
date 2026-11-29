@@ -244,16 +244,17 @@ Additional code could be added to resolve this issue, for example by using a `Re
 
 To resolve the issues presented above, the `ModelingToolkitStandardLibrary.Blocks.SampledData` component can be used which allows for a reusable `System` and self contained data which ensures a solution which remains valid for it's lifetime.  Now it's possible to also parallelize the call to `solve()`.
 
-```julia
+```@example sampled_data
 using ModelingToolkit
 using ModelingToolkit: t_nounits as t, D_nounits as D
 using ModelingToolkitStandardLibrary.Blocks
 using OrdinaryDiffEq
+using OrdinaryDiffEqSDIRK: ImplicitEuler
 
 function SampledDataSystem(; name)
-    src = SampledData(Float64, name = :src)
+    @named src = SampledData(Float64)
 
-    vars = @variables f(t)=0 x(t)=0 dx(t)=0 ddx(t)=0
+    vars = @variables f(t) x(t)=0 dx(t)=0 ddx(t)
     pars = @parameters m=10 k=1000 d=1
 
     eqs = [f ~ src.output.u
@@ -265,7 +266,7 @@ function SampledDataSystem(; name)
 end
 
 @named system = SampledDataSystem()
-sys = mtkcompile(system, split = false)
+sys = mtkcompile(system)
 s = complete(system)
 
 dt = 4e-4
@@ -273,14 +274,8 @@ time = 0:dt:0.1
 data1 = sin.(2 * pi * time * 100)
 data2 = cos.(2 * pi * time * 50)
 
-prob = ODEProblem(sys, [], (0, time[end]); split = false, tofloat = false, use_union = true)
-defs = ModelingToolkit.defaults(sys)
-
 function get_prob(data)
-    defs[s.src.buffer] = Parameter(data, dt)
-    # ensure p is a uniform type of Vector{Parameter{Float64}} (converting from Vector{Any})
-    p = Parameter.(ModelingToolkit.varmap_to_vars(defs, parameters(sys); tofloat = false))
-    remake(prob; p, build_initializeprob = false)
+    return ODEProblem(sys, [s.src.buffer => Parameter(data, dt)], (0, time[end]); tofloat = false)
 end
 
 prob1 = get_prob(data1)
@@ -292,6 +287,16 @@ sol2 = Ref{ODESolution}()
     @async sol1[] = solve(prob1, ImplicitEuler())
     @async sol2[] = solve(prob2, ImplicitEuler())
 end
+
+@assert sol1[].retcode == ReturnCode.Success # hide
+@assert sol2[].retcode == ReturnCode.Success # hide
+@assert sol1[][s.src.output.u][begin] == 0.0 # hide
+@assert sol2[][s.src.output.u][begin] == 1.0 # hide
 ```
 
-Note, in the above example, we can build the system with an empty `SampledData` component, only setting the expected data type: `@named src = SampledData(Float64)`.  It's also possible to initialize the component with real sampled data: `@named src = SampledData(data, dt)`.  Additionally note that before running an `ODEProblem` using the `SampledData` component, one must be careful about the parameter vector Type.  The `SampledData` component contains a `buffer` parameter of type `Parameter`, therefore we must generate the problem using `tofloat=false`.  This will initially give a parameter vector of type `Vector{Any}` with a mix of numbers and `Parameter` type.  We can convert the vector to a uniform `Parameter` type by running `p = Parameter.(p)`.  This will wrap all the single values in a `Parameter` which will be mathematically equivalent to a `Number`.
+The example initializes an empty `SampledData` component for `Float64` samples.
+For this constructor, each problem supplies its own `Parameter(data, dt)` for the source buffer.
+Setting `tofloat = false` preserves the buffer's type when ModelingToolkit constructs
+the problem's grouped parameters.
+You can also initialize the component with sampled data using
+`@named src = SampledData(data, dt)`.
