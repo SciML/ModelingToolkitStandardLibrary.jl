@@ -242,7 +242,9 @@ Additional code could be added to resolve this issue, for example by using a `Re
 
 ## `SampledData` Component
 
-To resolve the issues presented above, the `ModelingToolkitStandardLibrary.Blocks.SampledData` component can be used which allows for a reusable `System` and self contained data which ensures a solution which remains valid for it's lifetime.  Now it's possible to also parallelize the call to `solve()`.
+The legacy `ModelingToolkitStandardLibrary.Blocks.SampledData` component lets multiple
+problems reuse the same compiled system with a separate buffer for each problem.
+After both solves finish, each solution still exposes its own forcing data.
 
 ```@example sampled_data
 using ModelingToolkit
