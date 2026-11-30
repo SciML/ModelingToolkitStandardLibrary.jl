@@ -155,9 +155,10 @@ end
 
 function gas_pressure(port, rho)
     slope = (0 - gas_pressure_ref(port)) / (density_ref(port) - gas_density_ref(port))
-    b = -density_ref(port) * slope
 
-    return b + rho * slope
+    # Subtract before scaling. The two products of the equivalent `b + rho * slope` round
+    # to the same magnitude just below the liquid density and cancel to exactly zero.
+    return (rho - density_ref(port)) * slope
 end
 
 function full_density(port, p)
