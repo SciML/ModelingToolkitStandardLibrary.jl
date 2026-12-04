@@ -15,6 +15,59 @@ using ForwardDiff
 using ADTypes
 using SymbolicUtils: symtype
 
+struct BusSelectSample
+    speed::Float64
+    isSpeedValid::Bool
+end
+
+@testset "BusSelect" begin
+    @parameters speed valid::Bool
+    @variables x(t)
+    @named source = Blocks.StructOutput(structdef = BusSelectSample)
+
+    @testset "selected fields = $fields" for fields in (
+            [:speed], [:speed, :isSpeedValid], [:isSpeedValid, :speed],
+        )
+        @named selector = Blocks.BusSelect(structdef = BusSelectSample, selected_fields = fields)
+        @test nameof.(ModelingToolkit.get_systems(selector)) == [:inputbus; fields]
+        @named model = System(
+            [
+                source.speed ~ speed,
+                source.isSpeedValid ~ valid,
+                connect(source, selector.inputbus),
+                D(x) ~ selector.speed.u,
+            ],
+            t; systems = [source, selector]
+        )
+        compiled = mtkcompile(model)
+        for is_speed_valid in (true, false)
+            sample = BusSelectSample(2.0, is_speed_valid)
+            prob = ODEProblem(
+                compiled, [x => 0.0, speed => sample.speed, valid => sample.isSpeedValid], (0.0, 1.0)
+            )
+            sol = solve(prob, Rodas4())
+            @test successful_retcode(sol)
+            @test sol(1.0; idxs = x) ≈ 2.0
+            @test sol(1.0; idxs = selector.speed.u) === 2.0
+            if :isSpeedValid in fields
+                @test sol(1.0; idxs = selector.isSpeedValid.u) === is_speed_valid
+            end
+        end
+    end
+
+    for fields in ([:missing], ["speed"], [:speed, :speed])
+        @test_throws ArgumentError Blocks.BusSelect(
+            name = :invalid, structdef = BusSelectSample, selected_fields = fields
+        )
+    end
+    @test_throws ArgumentError Blocks.BusSelect(
+        name = :invalid, structdef = typeof((; label = "")), selected_fields = [:label]
+    )
+    @test_throws ArgumentError Blocks.BusSelect(
+        name = :invalid, structdef = typeof((; inputbus = 0.0)), selected_fields = [:inputbus]
+    )
+end
+
 @testset "Constant" begin
     @named src = Constant(k = 2)
     @named int = Integrator()

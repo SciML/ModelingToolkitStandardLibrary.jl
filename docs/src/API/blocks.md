@@ -23,6 +23,9 @@ RealInputArray
 RealOutputArray
 SISO
 MIMO
+StructInput
+StructOutput
+BusSelect
 ```
 
 ## Math Blocks
