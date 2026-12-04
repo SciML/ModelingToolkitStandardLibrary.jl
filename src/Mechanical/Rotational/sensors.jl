@@ -59,6 +59,38 @@ Ideal sensor to measure the absolute flange angular velocity
 end
 
 """
+    AccSensor(; name)
+
+Ideal sensor that measures the absolute flange angular acceleration and exerts zero torque.
+
+# Connectors:
+
+  - `flange`: [`Flange`](@ref) Flange of the shaft being measured
+  - `a`: [`RealOutput`](@ref) Absolute angular acceleration of the flange in rad/s² (`a.u`)
+"""
+@component function AccSensor(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
+        flange = Flange()
+        a = RealOutput()
+    end
+
+    vars = @variables begin
+        w(t), [description = "Absolute angular velocity of flange"]
+    end
+
+    equations = Equation[
+        D(flange.phi) ~ w,
+        a.u ~ D(w),
+        flange.tau ~ 0,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
+end
+
+"""
     TorqueSensor(;name)
 
 Ideal sensor to measure the torque between two flanges (`= flange_a.tau`)
