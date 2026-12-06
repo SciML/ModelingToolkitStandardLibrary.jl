@@ -15,7 +15,13 @@ jobs:
       fail-fast: false
       matrix:
         package:
-          - { user: SciML, repo: ModelingToolkit.jl, group: All }
+          - { user: SciML, repo: ModelingToolkit.jl, group: InterfaceI }
+          - { user: SciML, repo: ModelingToolkit.jl, group: InterfaceII }
+          - { user: SciML, repo: ModelingToolkit.jl, group: Initialization }
+          - { user: SciML, repo: ModelingToolkit.jl, group: SymbolicIndexingInterface }
+          - { user: SciML, repo: ModelingToolkit.jl, group: Extensions }
+          - { user: SciML, repo: ModelingToolkit.jl, group: Optimization }
+          - { user: SciML, repo: ModelingToolkit.jl, group: FMI }
     uses: "SciML/.github/.github/workflows/downstream.yml@v1"
     with:
       julia-version: "1"
@@ -23,3 +29,57 @@ jobs:
       owner: "${{ matrix.package.user }}"
       group: "${{ matrix.package.group }}"
     secrets: "inherit"
+
+  modelingtoolkit-downstream:
+    name: ModelingToolkit.jl/Downstream / Downstream Tests - Downstream
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: SciML/ModelingToolkit.jl
+          path: downstream
+
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: "1"
+
+      - uses: julia-actions/julia-buildpkg@v1
+
+      - name: Run ModelingToolkit's Downstream group against the checkout
+        shell: julia --color=yes --project=downstream {0}
+        env:
+          GROUP: Downstream
+        run: |
+          using Pkg, TOML
+
+          checkout = realpath(ENV["GITHUB_WORKSPACE"])
+          project_file = "downstream/test/downstream/Project.toml"
+          project = TOML.parsefile(project_file)
+          sources = get!(Dict, project, "sources")
+          sources["ModelingToolkitStandardLibrary"] = Dict("path" => checkout)
+          open(project_file, "w") do io
+              TOML.print(io, project; sorted = true)
+          end
+
+          # SciMLTesting includes the group body after activating its environment.
+          group_body = "downstream/test/group_downstream.jl"
+          check = joinpath(checkout, ".github", "scripts", "verify-downstream-checkout.jl")
+          body = read(group_body, String)
+          write(group_body, "include($(repr(check)))\n", body)
+
+          Pkg.develop(path = checkout)
+          Pkg.update()
+          Pkg.test(coverage = true)
+
+      - uses: julia-actions/julia-processcoverage@v1
+
+      - name: Report Coverage with Codecov
+        uses: codecov/codecov-action@v7
+        continue-on-error: true
+        with:
+          files: lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          disable_safe_directory: true
+          fail_ci_if_error: false
