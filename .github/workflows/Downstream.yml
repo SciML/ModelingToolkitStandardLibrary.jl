@@ -15,7 +15,16 @@ jobs:
       fail-fast: false
       matrix:
         package:
-          - { user: SciML, repo: ModelingToolkit.jl, group: All }
+          # Keep these in sync with ModelingToolkit's test/test_groups.toml.
+          - { user: SciML, repo: ModelingToolkit.jl, group: InterfaceI }
+          - { user: SciML, repo: ModelingToolkit.jl, group: InterfaceII }
+          - { user: SciML, repo: ModelingToolkit.jl, group: Initialization }
+          - { user: SciML, repo: ModelingToolkit.jl, group: SymbolicIndexingInterface }
+          - { user: SciML, repo: ModelingToolkit.jl, group: Extensions }
+          - { user: SciML, repo: ModelingToolkit.jl, group: Optimization }
+          - { user: SciML, repo: ModelingToolkit.jl, group: Downstream }
+          - { user: SciML, repo: ModelingToolkit.jl, group: FMI }
+          - { user: SciML, repo: ModelingToolkit.jl, group: QA }
     uses: "SciML/.github/.github/workflows/downstream.yml@v1"
     with:
       julia-version: "1"
