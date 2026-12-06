@@ -401,6 +401,36 @@ end
     @test sol[sys.piston.x][end] > 0.6
 end
 
+@testset "Gas Pressure Interpolation" begin
+    # Rational inputs make the round-trip checks exact.
+    fluid = (
+        ρ = 1000 // 1, β = 1000 // 1, n = 1, let_gas = 1,
+        ρ_gas = 1 // 1, p_gas = -1000 // 1,
+    )
+
+    for p in (-1000 // 1, -500 // 1, -1 // 1, 0 // 1)
+        @test IC.gas_pressure(fluid, IC.gas_density(fluid, p)) == p
+    end
+
+    @test IC.gas_density(fluid, fluid.p_gas) == fluid.ρ_gas
+    @test IC.gas_pressure(fluid, fluid.ρ_gas) == fluid.p_gas
+    @test IC.gas_pressure(fluid, fluid.ρ) == 0
+    @test IC.full_pressure(fluid, fluid.ρ) == 0
+
+    @test IC.full_pressure(fluid, 999 // 1) < IC.full_pressure(fluid, fluid.ρ)
+
+    # One step below the liquid density the pressure has to stay negative. These two
+    # settings are where the products of the earlier `b + rho * slope` cancelled.
+    for (T, p_gas) in ((Float32, -1501), (Float64, -1504))
+        wet = (
+            ρ = T(997), β = T(2.09e9), n = 1, let_gas = 1,
+            ρ_gas = T(0.0073955), p_gas = T(p_gas),
+        )
+        @test IC.full_pressure(wet, prevfloat(wet.ρ)) < 0
+        @test IC.full_pressure(wet, wet.ρ) == 0
+    end
+end
+
 @testset "Prevent Negative Pressure" begin
     @component function HydraulicSystem(; name)
         pars = @parameters let_gas = 1
