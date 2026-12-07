@@ -227,6 +227,10 @@ The default of `R` is evaluated from `rho`, `l` and `A` when a problem is constr
 Setting `rho`, `l` or `A` in place on an existing problem (e.g. `prob.ps[ec.l] = 2`)
 leaves `R` unchanged.
 
+A parent-system parameter can be passed as `rho`, `l` or `A`, and `remake` with a new value
+of it updates the default of `R`. If that parameter is itself bound to a third one, `remake`
+of the third one leaves `R` at its previous value; construct a new problem instead.
+
 To use a measured resistance, give it directly, as in
 `ODEProblem(sys, [ec.R => 7.0], tspan)`; it takes precedence over the geometry.
 `remake` with a new `p` that does not contain `ec.R` evaluates the default again, even if
@@ -236,6 +240,8 @@ keep it.
 @component function EddyCurrent(; name, Phi = nothing, rho = 0.098e-6, l = 1, A = 1)
     @named two_port = TwoPort(; Phi)
     @unpack V_m, Phi = two_port
+
+    geometry = (rho, l, A)
 
     pars = @parameters begin
         rho = rho, [description = "Resistivity of flux tube material"]
@@ -254,8 +260,10 @@ keep it.
         D(Phi) ~ V_m * R,
     ]
 
-    # A default rather than a binding, so that R can also be set directly.
-    initial_conditions = [R => rho * l / A]
+    # A default rather than a binding, so that R can also be set directly. It names symbolic
+    # arguments directly because `remake` reads a bound parameter before updating it.
+    rho_R, l_R, A_R = map((arg, par) -> arg isa Num ? arg : par, geometry, (rho, l, A))
+    initial_conditions = [R => rho_R * l_R / A_R]
 
     sys = System(equations, t, vars, pars; name, systems, initial_conditions)
     return extend(sys, two_port)

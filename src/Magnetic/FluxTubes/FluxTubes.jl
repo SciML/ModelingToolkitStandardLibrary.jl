@@ -2,6 +2,7 @@ module FluxTubes
 using ModelingToolkitBase: ModelingToolkitBase, @component, @connector, @named,
     @parameters, @unpack, @variables, Equation, Flow, System, connect, extend,
     t_nounits as t, D_nounits as D
+using Symbolics: Num
 using ...Electrical: Pin
 
 export PositiveMagneticPort, NegativeMagneticPort, TwoPort

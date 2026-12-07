@@ -109,3 +109,30 @@ end
     check(problem([ec.R => 7.0, ec.l => 8.0]), 7.0, V_m)
     check(remake(problem(Pair[]); p = [ec.l => 8.0]), 6.0, V_m)
 end
+
+@testset "EddyCurrent geometry from parent parameters" begin
+    @parameters wire_rho = 3.0 wire_l = 2.0 wire_A = 4.0
+    @named ec = Magnetic.FluxTubes.EddyCurrent(;
+        Phi = 0.125, rho = wire_rho, l = wire_l, A = wire_A
+    )
+    @named src = Magnetic.FluxTubes.ConstantMagneticPotentialDifference(V_m = -2.0)
+    @named g = Magnetic.FluxTubes.Ground()
+    @named model = System(
+        [
+            connect(src.port_p, ec.port_p),
+            connect(ec.port_n, src.port_n),
+            connect(src.port_n, g.port),
+        ], t, [], [wire_rho, wire_l, wire_A]; systems = [src, ec, g]
+    )
+    sys = mtkcompile(model)
+    prob = ODEProblem(sys, Pair[], (0.0, 0.75))
+
+    cases = ((sys.wire_rho, 5.0, 2.5), (sys.wire_l, 8.0, 6.0), (sys.wire_A, 2.0, 3.0))
+    for (parameter, value, R) in cases
+        remade = remake(prob; p = [parameter => value])
+        @test remade.ps[sys.ec.R] ≈ R
+        sol = solve(remade, Rodas4())
+        @test sol.retcode == Success
+        @test sol(0.75; idxs = sys.ec.Phi) ≈ 0.125 - 2.0 * R * 0.75
+    end
+end
