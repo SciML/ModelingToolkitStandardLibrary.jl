@@ -1,5 +1,4 @@
 using ModelingToolkitStandardLibrary.Electrical, ModelingToolkit, OrdinaryDiffEq, Test
-using SciCompDSL
 using Symbolics
 using SciMLBase
 using ModelingToolkit: t_nounits as t, D_nounits as D
@@ -441,16 +440,19 @@ end
 end
 
 @testset "Diode component test" begin
-    @mtkmodel DiodeTest begin
-        @parameters begin
-            R = 1.0
-            C = 1.0
-            V = 10.0
-            n = 1.0
-            Is = 1.0e-3
-            f = 1.0
+    @component function DiodeTest(;
+            name, R = 1.0, C = 1.0, V = 10.0, n = 1.0,
+            Is = 1.0e-3, f = 1.0
+        )
+        pars = @parameters begin
+            R = R
+            C = C
+            V = V
+            n = n
+            Is = Is
+            f = f
         end
-        @components begin
+        systems = @named begin
             resistor = Resistor(R = R)
             capacitor = Capacitor(C = C, v = 0.0)
             source = Voltage()
@@ -458,13 +460,14 @@ end
             ac = Sine(frequency = f, amplitude = V)
             ground = Ground()
         end
-        @equations begin
+        eqs = [
             connect(ac.output, source.V)
             connect(source.p, diode.p)
             connect(diode.n, resistor.p)
             connect(resistor.n, capacitor.p)
             connect(capacitor.n, source.n, ground.g)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile sys = DiodeTest()
@@ -490,17 +493,20 @@ end
 end
 
 @testset "HeatingDiode component test" begin
-    @mtkmodel HeatingDiodeTest begin
-        @parameters begin
-            R = 1.0
-            C = 1.0
-            V = 10.0
-            T = 300.0 # Ambient temperature in Kelvin
-            n = 2.0
-            Is = 1.0e-6
-            f = 1.0
+    @component function HeatingDiodeTest(;
+            name, R = 1.0, C = 1.0, V = 10.0,
+            T = 300.0, n = 2.0, Is = 1.0e-6, f = 1.0
+        )
+        pars = @parameters begin
+            R = R
+            C = C
+            V = V
+            T = T # Ambient temperature in Kelvin
+            n = n
+            Is = Is
+            f = f
         end
-        @components begin
+        systems = @named begin
             resistor = Resistor(R = R)
             capacitor = Capacitor(C = C, v = 0.0)
             source = Voltage()
@@ -509,7 +515,7 @@ end
             ground = Ground()
             temp = FixedTemperature(T = T)
         end
-        @equations begin
+        eqs = [
             connect(ac.output, source.V)
             connect(source.p, heating_diode.p)
             connect(heating_diode.n, resistor.p)
@@ -517,7 +523,8 @@ end
             connect(capacitor.n, ground.g)
             connect(source.n, ground.g)
             connect(temp.port, heating_diode.port)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile sys = HeatingDiodeTest()
@@ -559,15 +566,18 @@ end
     R_const = 1.0
 
     # Define the RC model as described
-    @mtkmodel RC begin
-        @parameters begin
-            R = R_ref  # Variable resistance reference value
-            C = 1.0   # Capacitance
-            k = 10.0  # Voltage source scaling factor
-            f = 0.2   # Frequency of sine input
-            T = 300.0 # Ambient temperature in Kelvin
+    @component function RC(;
+            name, R = R_ref, C = 1.0, k = 10.0, f = 0.2,
+            T = 300.0
+        )
+        pars = @parameters begin
+            R = R # Variable resistance reference value
+            C = C # Capacitance
+            k = k # Voltage source scaling factor
+            f = f # Frequency of sine input
+            T = T # Ambient temperature in Kelvin
         end
-        @components begin
+        systems = @named begin
             res_input = Sine(frequency = f, amplitude = 1.0, offset = 0.0)
             volt_input = Constant(k = 1.0)
             resistor = VariableResistor(R_ref = R_ref, R_const = R_const, T_dep = true)
@@ -576,14 +586,15 @@ end
             temp = FixedTemperature(T = T)
             ground = Ground()
         end
-        @equations begin
+        eqs = [
             connect(temp.port, resistor.port)
             connect(res_input.output, resistor.position)
             connect(volt_input.output, source.V)
             connect(source.p, resistor.p)
             connect(resistor.n, capacitor.p)
             connect(capacitor.n, source.n, ground.g)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     # Build and solve the system
@@ -608,8 +619,8 @@ end
     # savefig(plt, "rc_circuit_test_variable_resistor")
 end
 @testset "NMOS Transistor" begin
-    @mtkmodel SimpleNMOSCircuit begin
-        @components begin
+    @component function SimpleNMOSCircuit(; name, V_cc = 5.0, V_b = 3.5)
+        systems = @named begin
             Q1 = NMOS()
             Vcc = Voltage()
             Vb = Voltage()
@@ -618,12 +629,11 @@ end
             Vcc_const = Constant(k = V_cc)
             Vb_const = Constant(k = V_b)
         end
-
-        @parameters begin
-            V_cc = 5.0
-            V_b = 3.5
+        pars = @parameters begin
+            V_cc = V_cc
+            V_b = V_b
         end
-        @equations begin
+        eqs = [
             #voltage sources
             connect(Vcc_const.output, Vcc.V)
             connect(Vb_const.output, Vb.V)
@@ -634,7 +644,8 @@ end
             #other stuff
             connect(Vcc.p, Q1.d)
             connect(Vb.p, Q1.g)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile sys = SimpleNMOSCircuit(V_cc = 5.0, V_b = 3.5)
@@ -648,8 +659,8 @@ end
     @test sol[sys.Q1.s.v] < sol[sys.Q1.d.v]
 
     # test device symmetry
-    @mtkmodel FlippedNMOSCircuit begin
-        @components begin
+    @component function FlippedNMOSCircuit(; name, V_cc = 5.0, V_b = 3.5)
+        systems = @named begin
             Q1 = NMOS()
             Vcc = Voltage()
             Vb = Voltage()
@@ -658,12 +669,11 @@ end
             Vcc_const = Constant(k = V_cc)
             Vb_const = Constant(k = V_b)
         end
-
-        @parameters begin
-            V_cc = 5.0
-            V_b = 3.5
+        pars = @parameters begin
+            V_cc = V_cc
+            V_b = V_b
         end
-        @equations begin
+        eqs = [
             #voltage sources
             connect(Vcc_const.output, Vcc.V)
             connect(Vb_const.output, Vb.V)
@@ -674,7 +684,8 @@ end
             #other stuff
             connect(Vcc.p, Q1.s)
             connect(Vb.p, Q1.g)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile flipped_sys = FlippedNMOSCircuit(V_cc = 5.0, V_b = 3.5)
@@ -687,8 +698,8 @@ end
 end
 
 @testset "PMOS Transistor" begin
-    @mtkmodel SimplePMOSCircuit begin
-        @components begin
+    @component function SimplePMOSCircuit(; name, V_s = 5.0, V_b = 3.5, V_d = 0.0)
+        systems = @named begin
             Q1 = PMOS()
             Vs = Voltage()
             Vb = Voltage()
@@ -699,13 +710,12 @@ end
             Vb_const = Constant(k = V_b)
             Vd_const = Constant(k = V_d)
         end
-
-        @parameters begin
-            V_s = 5.0
-            V_b = 3.5
-            V_d = 0.0
+        pars = @parameters begin
+            V_s = V_s
+            V_b = V_b
+            V_d = V_d
         end
-        @equations begin
+        eqs = [
             #voltage sources
             connect(Vs_const.output, Vs.V)
             connect(Vb_const.output, Vb.V)
@@ -718,7 +728,8 @@ end
             #other stuff
             connect(Vs.p, Q1.s)
             connect(Vb.p, Q1.g)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile sys = SimplePMOSCircuit(V_s = 5.0, V_b = 2.5, V_d = 3)
@@ -730,8 +741,8 @@ end
     @test sol[sys.Q1.s.i][1] > 0.0
 
     # device symmetry
-    @mtkmodel FlippedPMOSCircuit begin
-        @components begin
+    @component function FlippedPMOSCircuit(; name, V_s = 5.0, V_b = 3.5, V_d = 0.0)
+        systems = @named begin
             Q1 = PMOS()
             Vs = Voltage()
             Vb = Voltage()
@@ -742,13 +753,12 @@ end
             Vb_const = Constant(k = V_b)
             Vd_const = Constant(k = V_d)
         end
-
-        @parameters begin
-            V_s = 5.0
-            V_b = 3.5
-            V_d = 0.0
+        pars = @parameters begin
+            V_s = V_s
+            V_b = V_b
+            V_d = V_d
         end
-        @equations begin
+        eqs = [
             #voltage sources
             connect(Vs_const.output, Vs.V)
             connect(Vb_const.output, Vb.V)
@@ -761,7 +771,8 @@ end
             #other stuff
             connect(Vs.p, Q1.d)
             connect(Vb.p, Q1.g)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile flipped_sys = FlippedPMOSCircuit(V_s = 5.0, V_b = 2.5, V_d = 3)
@@ -773,9 +784,71 @@ end
     @test flipped_sol[flipped_sys.Q1.s.i][1] < 0.0
 end
 
+@testset "PMOS drain-source leakage is passive" begin
+    # An OFF PMOS (gate tied to the higher-potential terminal) must discharge a
+    # capacitor through R_DS, not charge it.
+    for grounded_terminal in (:d, :s)
+        @named pmos = PMOS(R_DS = 1.0)
+        @named capacitor = Capacitor(C = 1.0, v = 1.0)
+        @named ground = Ground()
+        connections = if grounded_terminal === :d
+            [
+                connect(capacitor.p, pmos.s, pmos.g),
+                connect(capacitor.n, pmos.d, ground.g),
+            ]
+        else
+            [
+                connect(capacitor.p, pmos.d, pmos.g),
+                connect(capacitor.n, pmos.s, ground.g),
+            ]
+        end
+        @named model = System(connections, t; systems = [pmos, capacitor, ground])
+        sys = mtkcompile(model)
+        prob = ODEProblem(sys, [], (0.0, 5.0))
+        sol = solve(prob, Rodas4(); abstol = 1.0e-10, reltol = 1.0e-10)
+        @test SciMLBase.successful_retcode(sol)
+        @test sol[capacitor.v][end] ≈ exp(-5.0) rtol = 1.0e-6
+    end
+end
+
+@testset "PMOS ON-state drain current with leakage" begin
+    k_p, V_tp, R_DS = 20.0e-3, -1.5, 100.0
+    # Square law at lambda = 0; current flows from the higher of d/s to the lower one.
+    function expected_d_i(v_d, v_g, v_s)
+        v_hi, v_lo = max(v_d, v_s), min(v_d, v_s)
+        V_SD, V_ov = v_hi - v_lo, (v_hi - v_g) + V_tp
+        I_channel = V_SD < V_ov ? k_p * (V_ov - V_SD / 2) * V_SD : k_p * V_ov^2 / 2
+        I = I_channel + V_SD / R_DS
+        return v_d > v_s ? I : -I
+    end
+    # (v_d, v_g, v_s): saturation and triode, in both orientations
+    for (v_d, v_g, v_s) in ((0.0, 0.0, 5.0), (4.0, 0.0, 5.0), (5.0, 0.0, 0.0), (5.0, 0.0, 4.0))
+        @named pmos = PMOS(; k_p, V_tp, R_DS, lambda = 0.0)
+        @named Vd = Voltage()
+        @named Vg = Voltage()
+        @named Vs = Voltage()
+        @named cd = Constant(k = v_d)
+        @named cg = Constant(k = v_g)
+        @named cs = Constant(k = v_s)
+        @named ground = Ground()
+        connections = [
+            connect(cd.output, Vd.V), connect(cg.output, Vg.V), connect(cs.output, Vs.V),
+            connect(Vd.p, pmos.d), connect(Vg.p, pmos.g), connect(Vs.p, pmos.s),
+            connect(Vd.n, Vg.n, Vs.n, ground.g),
+        ]
+        @named model = System(
+            connections, t; systems = [pmos, Vd, Vg, Vs, cd, cg, cs, ground]
+        )
+        sys = mtkcompile(model)
+        sol = solve(ODEProblem(sys, [], (0.0, 1.0)), Rodas4())
+        @test SciMLBase.successful_retcode(sol)
+        @test sol[pmos.d.i][1] ≈ expected_d_i(v_d, v_g, v_s) rtol = 1.0e-10
+    end
+end
+
 @testset "NPN Tests" begin
-    @mtkmodel SimpleNPNCircuit begin
-        @components begin
+    @component function SimpleNPNCircuit(; name, V_cc = 0.0, V_b = 0.0)
+        systems = @named begin
             Q1 = NPN()
             Vcc = Voltage()
             Vb = Voltage()
@@ -784,12 +857,11 @@ end
             Vcc_const = Constant(k = V_cc)
             Vb_const = Constant(k = V_b)
         end
-
-        @parameters begin
-            V_cc = 0.0
-            V_b = 0.0
+        pars = @parameters begin
+            V_cc = V_cc
+            V_b = V_b
         end
-        @equations begin
+        eqs = [
             #voltage sources
             connect(Vcc_const.output, Vcc.V)
             connect(Vb_const.output, Vb.V)
@@ -800,7 +872,8 @@ end
             #other stuff
             connect(Vcc.p, Q1.c)
             connect(Vb.p, Q1.b)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile sys = SimpleNPNCircuit(V_cc = 3.0, V_b = 0.7)
@@ -812,8 +885,8 @@ end
     @test sol[sys.Q1.b.i][1] + sol[sys.Q1.e.i][1] + sol[sys.Q1.c.i][1] ≈ 0.0
 
     # test NPN with substrate
-    @mtkmodel SimpleNPNCircuitSubstrate begin
-        @components begin
+    @component function SimpleNPNCircuitSubstrate(; name, V_cc = 0.0, V_b = 0.0)
+        systems = @named begin
             Q1 = NPN(use_substrate = true)
             Vcc = Voltage()
             Vb = Voltage()
@@ -823,12 +896,11 @@ end
             Vcc_sine = Sine(frequency = 0.5)
             Vb_const = Constant(k = V_b)
         end
-
-        @parameters begin
-            V_cc = 0.0
-            V_b = 0.0
+        pars = @parameters begin
+            V_cc = V_cc
+            V_b = V_b
         end
-        @equations begin
+        eqs = [
             #voltage sources
             connect(Vcc_sine.output, Vcc.V)
             connect(Vb_const.output, Vb.V)
@@ -840,7 +912,8 @@ end
             connect(Vcc.p, R1.p)
             connect(R1.n, Q1.c)
             connect(Vb.p, Q1.b)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile sys = SimpleNPNCircuitSubstrate(V_b = 0.7)
@@ -858,8 +931,8 @@ end
 end
 
 @testset "PNP Tests" begin
-    @mtkmodel SimplePNPCircuit begin
-        @components begin
+    @component function SimplePNPCircuit(; name, V_cc = 0.0, V_b = 0.0)
+        systems = @named begin
             Q1 = PNP()
             Vcc = Voltage()
             Vb = Voltage()
@@ -868,12 +941,11 @@ end
             Vcc_const = Constant(k = V_cc)
             Vb_const = Constant(k = V_b)
         end
-
-        @parameters begin
-            V_cc = 0.0
-            V_b = 0.0
+        pars = @parameters begin
+            V_cc = V_cc
+            V_b = V_b
         end
-        @equations begin
+        eqs = [
             #voltage sources
             connect(Vcc_const.output, Vcc.V)
             connect(Vb_const.output, Vb.V)
@@ -884,7 +956,8 @@ end
             #other stuff
             connect(Vcc.p, Q1.c)
             connect(Vb.p, Q1.b)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile sys = SimplePNPCircuit(V_cc = 3.0, V_b = 0.7)
@@ -896,8 +969,8 @@ end
     @test sol[sys.Q1.b.i][1] + sol[sys.Q1.e.i][1] + sol[sys.Q1.c.i][1] ≈ 0.0
 
     # test PNP with substrate
-    @mtkmodel SimplePNPCircuitSubstrate begin
-        @components begin
+    @component function SimplePNPCircuitSubstrate(; name, V_cc = 0.0, V_b = 0.0)
+        systems = @named begin
             Q1 = PNP(use_substrate = true)
             Vcc = Voltage()
             Vb = Voltage()
@@ -907,12 +980,11 @@ end
             Vcc_sine = Sine(frequency = 0.5)
             Vb_const = Constant(k = V_b)
         end
-
-        @parameters begin
-            V_cc = 0.0
-            V_b = 0.0
+        pars = @parameters begin
+            V_cc = V_cc
+            V_b = V_b
         end
-        @equations begin
+        eqs = [
             #voltage sources
             connect(Vcc_sine.output, Vcc.V)
             connect(Vb_const.output, Vb.V)
@@ -924,7 +996,8 @@ end
             connect(Vcc.p, R1.p)
             connect(R1.n, Q1.c)
             connect(Vb.p, Q1.b)
-        end
+        ]
+        return System(eqs, t, [], pars; name, systems)
     end
 
     @mtkcompile sys = SimplePNPCircuitSubstrate(V_b = 0.7)
