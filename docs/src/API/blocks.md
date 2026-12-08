@@ -19,7 +19,10 @@ Pages = ["blocks.md"]
 ```@docs
 RealInput
 RealOutput
+RealInputArray
+RealOutputArray
 SISO
+MIMO
 ```
 
 ## Math Blocks
@@ -33,6 +36,11 @@ Add
 Add3
 Product
 Division
+UnaryMinus
+Power
+Modulo
+Floor
+Ceil
 StaticNonLinearity
 Abs
 Sign

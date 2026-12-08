@@ -1,27 +1,29 @@
 """
-    MassFlow(; name, p_int)
+    MassFlow(; name)
 
 Hydraulic mass flow input source
 
 # Connectors:
 
   - `port`: hydraulic port
-  - `dm`: real input 
+  - `dm`: real input
 """
-@component function MassFlow(; name, p_int)
-    pars = @parameters p_int = p_int
-
-    systems = @named begin
-        port = HydraulicPort(; p_int)
-        dm = RealInput()
+@component function MassFlow(; name)
+    pars = @parameters begin
     end
 
-    vars = []
-    eqs = [
-        port.dm ~ -dm.u
+    @named port = HydraulicPort()
+    @named dm = RealInput()
+    systems = [port, dm]
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        port.dm ~ -dm.u,
     ]
 
-    ODESystem(eqs, t, vars, pars; name, systems)
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -35,53 +37,49 @@ Fixed pressure source
 # Connectors:
 - `port`: hydraulic port
 """
-@component function FixedPressure(; p, name)
+@component function FixedPressure(; name, p = nothing)
     pars = @parameters begin
         p = p
     end
 
-    vars = []
+    @named port = HydraulicPort()
+    systems = [port]
 
-    systems = @named begin
-        port = HydraulicPort(; p_int = p)
+    vars = @variables begin
     end
 
-    eqs = [
-        port.p ~ p
+    equations = Equation[
+        port.p ~ p,
     ]
 
-    ODESystem(eqs, t, vars, pars; name, systems)
+    return System(equations, t, vars, pars; name, systems)
 end
 @deprecate Source FixedPressure
 
 """
-    Pressure(; p_int, name)
+    Pressure(; name)
 
 input pressure source
 
-# Parameters:
-- `p_int`: [Pa] initial pressure (set by `p_int` argument)
-
 # Connectors:
 - `port`: hydraulic port
-- `p`: real input 
+- `p`: real input
 """
-@component function Pressure(; p_int, name)
+@component function Pressure(; name)
     pars = @parameters begin
-        p_int = p_int
     end
 
-    vars = []
+    @named port = HydraulicPort()
+    @named p = RealInput()
+    systems = [port, p]
 
-    systems = @named begin
-        port = HydraulicPort(; p_int)
-        p = RealInput()
+    vars = @variables begin
     end
 
-    eqs = [
-        port.p ~ p.u
+    equations = Equation[
+        port.p ~ p.u,
     ]
 
-    ODESystem(eqs, t, vars, pars; name, systems)
+    return System(equations, t, vars, pars; name, systems)
 end
 @deprecate InputSource Pressure

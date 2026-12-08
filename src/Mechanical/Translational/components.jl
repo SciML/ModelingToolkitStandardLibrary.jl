@@ -7,16 +7,23 @@ Use to close a system that has un-connected `MechanicalPort`'s where the force s
 
   - `flange`: 1-dim. translational flange
 """
-@mtkmodel Free begin
-    @components begin
+@component function Free(; name, f = nothing)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
         flange = MechanicalPort()
     end
-    @variables begin
-        f(t) = 0.0
+
+    vars = @variables begin
+        f(t) = f
     end
-    @equations begin
-        flange.f ~ f
-    end
+
+    equations = Equation[
+        flange.f ~ f,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -28,26 +35,34 @@ Fixes a flange position (velocity = 0)
 
   - `flange`: 1-dim. translational flange
 """
-@mtkmodel Fixed begin
-    @components begin
+@component function Fixed(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
         flange = MechanicalPort()
     end
-    @equations begin
-        flange.v ~ 0
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        flange.v ~ 0,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
-    Mass(; name, v_0 = 0.0, m, s = nothing, g = nothing)
+    Mass(; name, m, g = 0)
 
 Sliding mass with inertia
 
 # Parameters:
 
   - `m`: [kg] mass of sliding body
-  - `v_0`: [m/s] Initial value of absolute linear velocity of sliding mass (default 0 m/s)
-  - `s`: [m] initial value of absolute position of sliding mass (optional)
-  - `g`: [m/s²] gravity field acting on the mass, positive value acts in the positive direction (optional)
+  - `g = 0`: [m/s^2] [m/s²] gravity field acting on the mass, positive value acts in the positive direction
+  
 
 # States:
 
@@ -58,39 +73,30 @@ Sliding mass with inertia
 
   - `flange`: 1-dim. translational flange
 """
-@component function Mass(; name, v = 0.0, m, s = nothing, g = nothing)
+@component function Mass(; name, m, g = 0)
     pars = @parameters begin
         m = m
+        g = g
     end
-    @named flange = MechanicalPort(; v = v)
+    @named flange = MechanicalPort()
 
     vars = @variables begin
-        v(t) = v
-        f(t) = 0
+        s(t), [guess = 0]
+        v(t), [guess = 0]
+        f(t), [guess = 0]
     end
 
-    eqs = [flange.v ~ v
-           flange.f ~ f]
+    eqs = [
+        flange.v ~ v
+        flange.f ~ f
+        D(s) ~ v
+        D(v) ~ f / m + g
+    ]
 
-    # gravity option
-    if g !== nothing
-        @parameters g = g
-        push!(pars, g)
-        push!(eqs, D(v) ~ f / m + g)
-    else
-        push!(eqs, D(v) ~ f / m)
-    end
-
-    # position option
-    if s !== nothing
-        @variables s(t) = s
-        push!(vars, s)
-
-        push!(eqs, D(s) ~ v)
-    end
-
-    return compose(ODESystem(eqs, t, vars, pars; name = name),
-        flange)
+    return compose(
+        System(eqs, t, vars, pars; name = name),
+        flange
+    )
 end
 
 const REL = Val(:relative)
@@ -112,56 +118,62 @@ Linear 1D translational spring
   - `flange_a`: 1-dim. translational flange on one side of spring
   - `flange_b`: 1-dim. translational flange on opposite side of spring
 """
-@component function Spring(; name, k, delta_s = 0.0, flange_a__v = 0.0, flange_b__v = 0.0)
-    Spring(REL; name, k, delta_s, flange_a__v, flange_b__v)
+@component function Spring(; name, k = nothing)
+    Spring(REL; name, k)
 end # default
 
-@component function Spring(::Val{:relative}; name, k, delta_s = 0.0, flange_a__v = 0.0,
-        flange_b__v = 0.0)
+@component function Spring(::Val{:relative}; name, k = nothing)
     pars = @parameters begin
         k = k
     end
     vars = @variables begin
-        delta_s(t) = delta_s
-        f(t) = 0
+        delta_s(t), [guess = 0]
+        f(t), [guess = 0]
     end
 
-    @named flange_a = MechanicalPort(; v = flange_a__v)
-    @named flange_b = MechanicalPort(; v = flange_b__v)
+    @named flange_a = MechanicalPort()
+    @named flange_b = MechanicalPort()
 
-    eqs = [D(delta_s) ~ flange_a.v - flange_b.v
-           f ~ k * delta_s
-           flange_a.f ~ +f
-           flange_b.f ~ -f]
-    return compose(ODESystem(eqs, t, vars, pars; name = name),
+    eqs = [
+        D(delta_s) ~ flange_a.v - flange_b.v
+        f ~ k * delta_s
+        flange_a.f ~ +f
+        flange_b.f ~ -f
+    ]
+    return compose(
+        System(eqs, t, vars, pars; name = name),
         flange_a,
-        flange_b) #flange_a.f => +k*delta_s, flange_b.f => -k*delta_s
+        flange_b
+    ) #flange_a.f => +k*delta_s, flange_b.f => -k*delta_s
 end
 
 const ABS = Val(:absolute)
-@component function Spring(::Val{:absolute}; name, k, sa = 0, sb = 0, flange_a__v = 0.0,
-        flange_b__v = 0.0, l = 0)
+@component function Spring(::Val{:absolute}; name, k = nothing, l = 0)
     pars = @parameters begin
         k = k
         l = l
     end
     vars = @variables begin
-        sa(t) = sa
-        sb(t) = sb
-        f(t) = 0
+        sa(t), [guess = 0]
+        sb(t), [guess = 0]
+        f(t), [guess = 0]
     end
 
-    @named flange_a = MechanicalPort(; v = flange_a__v)
-    @named flange_b = MechanicalPort(; v = flange_b__v)
+    @named flange_a = MechanicalPort()
+    @named flange_b = MechanicalPort()
 
-    eqs = [D(sa) ~ flange_a.v
-           D(sb) ~ flange_b.v
-           f ~ k * (sa - sb - l) #delta_s
-           flange_a.f ~ +f
-           flange_b.f ~ -f]
-    return compose(ODESystem(eqs, t, vars, pars; name = name),
+    eqs = [
+        D(sa) ~ flange_a.v
+        D(sb) ~ flange_b.v
+        f ~ k * (sa - sb - l) #delta_s
+        flange_a.f ~ +f
+        flange_b.f ~ -f
+    ]
+    return compose(
+        System(eqs, t, vars, pars; name = name),
         flange_a,
-        flange_b) #, flange_a.f => k * (flange_a__s - flange_b__s - l)
+        flange_b
+    ) #, flange_a.f => k * (flange_a__s - flange_b__s - l)
 end
 
 """
@@ -178,24 +190,27 @@ Linear 1D translational damper
   - `flange_a`: 1-dim. translational flange on one side of damper. Initial value of state `v` is set to 0.0 m/s.
   - `flange_b`: 1-dim. translational flange on opposite side of damper. Initial value of state `v` is set to 0.0 m/s.
 """
-@mtkmodel Damper begin
-    @parameters begin
-        d
-    end
-    @variables begin
-        v(t)
-        f(t) = 0.0
+@component function Damper(; name, d = nothing, v = nothing, f = nothing)
+    pars = @parameters begin
+        d = d
     end
 
-    @components begin
-        flange_a = MechanicalPort(; v = 0.0)
-        flange_b = MechanicalPort(; v = 0.0)
+    systems = @named begin
+        flange_a = MechanicalPort()
+        flange_b = MechanicalPort()
     end
 
-    @equations begin
-        v ~ flange_a.v - flange_b.v
-        f ~ v * d
-        flange_a.f ~ +f
-        flange_b.f ~ -f
+    vars = @variables begin
+        v(t) = v, [guess = 0]
+        f(t) = f, [guess = 0]
     end
+
+    equations = Equation[
+        v ~ flange_a.v - flange_b.v,
+        f ~ v * d,
+        flange_a.f ~ +f,
+        flange_b.f ~ -f,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end

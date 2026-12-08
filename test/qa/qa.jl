@@ -1,0 +1,3 @@
+using SciMLTesting, ModelingToolkitStandardLibrary
+
+run_qa(ModelingToolkitStandardLibrary)

@@ -11,16 +11,23 @@ Flange fixed in housing at a given position.
 
   - `flange: 1-dim. translational flange`
 """
-@mtkmodel Fixed begin
-    @parameters begin
-        s_0 = 0
+@component function Fixed(; name, s_0 = 0)
+    pars = @parameters begin
+        s_0 = s_0
     end
-    @components begin
-        flange = Flange(; s = s_0)
+
+    systems = @named begin
+        flange = Flange()
     end
-    @equations begin
-        flange.s ~ s_0
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        flange.s ~ s_0,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -43,29 +50,36 @@ Sliding mass with inertia
 
   - `flange: 1-dim. translational flange of mass`
 """
-@mtkmodel Mass begin
-    @parameters begin
-        m
+@component function Mass(; name, m = nothing, s = nothing, v = nothing, f = nothing)
+    pars = @parameters begin
+        m = m
     end
-    @variables begin
-        s(t) = 0.0
-        v(t) = 0.0
-        f(t) = 0.0
+
+    systems = @named begin
+        flange = Flange()
     end
-    @components begin
-        flange = Flange(; s = s)
+
+    vars = @variables begin
+        s(t) = s
+        v(t) = v
+        f(t) = f
     end
-    @equations begin
-        flange.s ~ s
-        flange.f ~ f
-        D(s) ~ v
-        D(v) ~ f / m
-    end
+
+    equations = Equation[
+        flange.s ~ s,
+        flange.f ~ f,
+        D(s) ~ v,
+        D(v) ~ f / m,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 const REL = Val(:relative)
-@component function Spring(::Val{:relative}; name, k, va = 0.0, vb = 0.0,
-        delta_s = 0, flange_a__s = 0, flange_b__s = 0)
+@component function Spring(
+        ::Val{:relative}; name, k = nothing, va = 0.0, vb = 0.0,
+        delta_s = 0
+    )
     pars = @parameters begin
         k = k
     end
@@ -79,29 +93,26 @@ const REL = Val(:relative)
     @named flange_a = Flange()
     @named flange_b = Flange()
 
-    eqs = [D(flange_a.s) ~ va
-           D(flange_b.s) ~ vb
-           D(delta_s) ~ va - vb
-           f ~ k * delta_s
-           flange_a.f ~ +f
-           flange_b.f ~ -f]
+    eqs = [
+        D(flange_a.s) ~ va
+        D(flange_b.s) ~ vb
+        D(delta_s) ~ va - vb
+        f ~ k * delta_s
+        flange_a.f ~ +f
+        flange_b.f ~ -f
+    ]
 
     return compose(
-        ODESystem(eqs, t, vars, pars; name = name,
-            defaults = [
-                flange_a.s => flange_a__s,
-                flange_b.s => flange_b__s,
-                flange_a.f => +delta_s * k,
-                flange_b.f => -delta_s * k
-            ]),
+        System(eqs, t, vars, pars; name = name),
         flange_a,
-        flange_b)
+        flange_b
+    )
 end
 
 const ABS = Val(:absolute)
 
 """
-    Spring(; name, k, flange_a__s = 0, flange_b__s = 0, l=0)
+    Spring(; name, k, l=0)
 
 Linear 1D translational spring
 
@@ -109,38 +120,38 @@ Linear 1D translational spring
 
   - `k`: [N/m] Spring constant
   - `l`: Unstretched spring length
-  - `flange_a__s`: [m] Initial value of absolute position of flange_a
-  - `flange_b__s`: [m] Initial value of absolute position of flange_b
 
 # Connectors:
 
   - `flange_a: 1-dim. translational flange on one side of spring`
   - `flange_b: 1-dim. translational flange on opposite side of spring` #default function
 """
-function Spring(; name, k, flange_a__s = 0, flange_b__s = 0, l = 0)
-    Spring(ABS; name, k, flange_a__s, flange_b__s, l)
+function Spring(; name, k = nothing, l = 0)
+    return Spring(ABS; name, k, l)
 end #default function
 
-@component function Spring(::Val{:absolute};
-        name, k, flange_a__s = 0,
-        flange_b__s = 0, l = 0)
+@component function Spring(
+        ::Val{:absolute};
+        name, k = nothing, l = 0
+    )
     pars = @parameters begin
         k = k
         l = l
     end
     vars = @variables begin
-        f(t) = k * (flange_a__s - flange_b__s - l)
+        f(t)
     end
 
-    @named flange_a = Flange(; s = flange_a__s, f = k * (flange_a__s - flange_b__s - l))
-    @named flange_b = Flange(; s = flange_a__s, f = -k * (flange_a__s - flange_b__s - l))
+    @named flange_a = Flange()
+    @named flange_b = Flange()
 
     eqs = [
-           #    delta_s ~ flange_a.s - flange_b.s
-           f ~ k * (flange_a.s - flange_b.s - l) #delta_s
-           flange_a.f ~ +f
-           flange_b.f ~ -f]
-    return compose(ODESystem(eqs, t, vars, pars; name = name), flange_a, flange_b)
+        #   delta_s ~ flange_a.s - flange_b.s
+        f ~ k * (flange_a.s - flange_b.s - l) #delta_s
+        flange_a.f ~ +f
+        flange_b.f ~ -f
+    ]
+    return compose(System(eqs, t, vars, pars; name = name), flange_a, flange_b)
 end
 
 """
@@ -159,26 +170,29 @@ Linear 1D translational damper
   - `flange_a: 1-dim. translational flange on one side of damper`
   - `flange_b: 1-dim. translational flange on opposite side of damper`
 """
-@mtkmodel Damper begin
-    @parameters begin
-        d
-    end
-    @variables begin
-        va(t) = 0.0
-        vb(t) = 0.0
-        f(t) = +(va - vb) * d
+@component function Damper(; name, d = nothing, va = nothing, vb = nothing, f = nothing, flange_a__s = nothing, flange_b__s = nothing)
+    pars = @parameters begin
+        d = d
     end
 
-    @components begin
-        flange_a = Flange(; s = 0.0, f = (va - vb) * d)
-        flange_b = Flange(; s = 0.0, f = -(va - vb) * d)
+    systems = @named begin
+        flange_a = Flange(; s = flange_a__s)
+        flange_b = Flange(; s = flange_b__s)
     end
 
-    @equations begin
-        D(flange_a.s) ~ va
-        D(flange_b.s) ~ vb
-        f ~ (va - vb) * d
-        flange_a.f ~ +f
-        flange_b.f ~ -f
+    vars = @variables begin
+        va(t) = va
+        vb(t) = vb
+        f(t) = f
     end
+
+    equations = Equation[
+        D(flange_a.s) ~ va,
+        D(flange_b.s) ~ vb,
+        f ~ (va - vb) * d,
+        flange_a.f ~ +f,
+        flange_b.f ~ -f,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end

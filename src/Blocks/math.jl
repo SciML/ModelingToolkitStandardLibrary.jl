@@ -12,16 +12,28 @@ Output the product of a gain value with the input signal.
   - `input`
   - `output`
 """
-@mtkmodel Gain begin
-    @extend u, y = siso = SISO()
-    @parameters begin
-        k, [description = "Gain"]
+@component function Gain(; name, k = nothing)
+    @named siso = SISO()
+    @unpack u, y = siso
+
+    pars = @parameters begin
+        k = k, [description = "Gain"]
     end
-    @equations begin
-        y ~ k * u
+
+    systems = @named begin
     end
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        y ~ k * u,
+    ]
+
+    sys = System(equations, t, vars, pars; name, systems)
+    return extend(sys, siso)
 end
-Gain.f(k; name) = Gain.f(; k, name)
+Gain(k; name) = Gain(; k, name)
 
 """
     MatrixGain(; K::AbstractArray, name)
@@ -37,22 +49,29 @@ Output the product of a gain matrix with the input signal vector.
   - `input`
   - `output`
 """
-@mtkmodel MatrixGain begin
-    @structural_parameters begin
-        K
+@component function MatrixGain(; name, K = nothing)
+    nout = size(K, 1)
+    nin = size(K, 2)
+
+    pars = @parameters begin
     end
-    begin
-        nout = size(K, 1)
-        nin = size(K, 2)
-    end
-    @components begin
+
+    systems = @named begin
         input = RealInput(; nin = nin)
         output = RealOutput(; nout = nout)
     end
-    @equations begin
-        [output.u[i] ~ sum(K[i, j] * input.u[j] for j in 1:nin)
-         for i in 1:nout]...
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        [
+            output.u[i] ~ sum(K[i, j] * input.u[j] for j in 1:nin)
+                for i in 1:nout
+        ]...,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -66,14 +85,23 @@ Input port dimension can be set with `input__nin`
   - `input`
   - `output`
 """
-@mtkmodel Sum begin
-    @components begin
-        input = RealInput(; nin)
+@component function Sum(; name, input__nin = nothing)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
+        input = RealInput(; nin = input__nin)
         output = RealOutput()
     end
-    @equations begin
-        output.u ~ sum(input.u)
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        output.u ~ sum(input.u),
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -87,15 +115,24 @@ Output difference between reference input (input1) and feedback input (input2).
   - `input2`
   - `output`
 """
-@mtkmodel Feedback begin
-    @components begin
+@component function Feedback(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
         input1 = RealInput()
         input2 = RealInput()
         output = RealOutput()
     end
-    @equations begin
-        output.u ~ input1.u - input2.u
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        output.u ~ input1.u - input2.u,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -114,19 +151,26 @@ Output the sum of the two scalar inputs.
   - `input2`
   - `output`
 """
-@mtkmodel Add begin
-    @components begin
+@component function Add(; name, k1 = 1.0, k2 = 1.0)
+    pars = @parameters begin
+        k1 = k1, [description = "Gain of Add input1"]
+        k2 = k2, [description = "Gain of Add input2"]
+    end
+
+    systems = @named begin
         input1 = RealInput()
         input2 = RealInput()
         output = RealOutput()
     end
-    @parameters begin
-        k1 = 1.0, [description = "Gain of Add input1"]
-        k2 = 1.0, [description = "Gain of Add input2"]
+
+    vars = @variables begin
     end
-    @equations begin
-        output.u ~ k1 * input1.u + k2 * input2.u
-    end
+
+    equations = Equation[
+        output.u ~ k1 * input1.u + k2 * input2.u,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -147,21 +191,28 @@ Output the sum of the three scalar inputs.
   - `input3`
   - `output`
 """
-@mtkmodel Add3 begin
-    @components begin
+@component function Add3(; name, k1 = 1.0, k2 = 1.0, k3 = 1.0)
+    pars = @parameters begin
+        k1 = k1, [description = "Gain of Add input1"]
+        k2 = k2, [description = "Gain of Add input2"]
+        k3 = k3, [description = "Gain of Add input3"]
+    end
+
+    systems = @named begin
         input1 = RealInput()
         input2 = RealInput()
         input3 = RealInput()
         output = RealOutput()
     end
-    @parameters begin
-        k1 = 1.0, [description = "Gain of Add input1"]
-        k2 = 1.0, [description = "Gain of Add input2"]
-        k3 = 1.0, [description = "Gain of Add input3"]
+
+    vars = @variables begin
     end
-    @equations begin
-        output.u ~ k1 * input1.u + k2 * input2.u + k3 * input3.u
-    end
+
+    equations = Equation[
+        output.u ~ k1 * input1.u + k2 * input2.u + k3 * input3.u,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -175,15 +226,24 @@ Output product of the two inputs.
   - `input2`
   - `output`
 """
-@mtkmodel Product begin
-    @components begin
+@component function Product(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
         input1 = RealInput()
         input2 = RealInput()
         output = RealOutput()
     end
-    @equations begin
-        output.u ~ input1.u * input2.u
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        output.u ~ input1.u * input2.u,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -197,15 +257,173 @@ Output first input divided by second input.
   - `input2`
   - `output`
 """
-@mtkmodel Division begin
-    @components begin
+@component function Division(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
         input1 = RealInput()
         input2 = RealInput(guess = 1.0) # denominator can not be zero
         output = RealOutput()
     end
-    @equations begin
-        output.u ~ input1.u / input2.u
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        output.u ~ input1.u / input2.u,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
+end
+
+"""
+    Power(; name)
+
+Output the exponential with base as the first input and exponent as second input i.e u1^u2
+
+# Connectors:
+
+  - `base`
+  - `exponent`
+  - `output`
+"""
+@component function Power(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
+        base = RealInput()
+        exponent = RealInput()
+        output = RealOutput()
+    end
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        output.u ~ base.u^exponent.u,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
+end
+
+"""
+    Modulo(; name)
+
+Output the remainder when the first input is divided by second input.
+
+# Connectors:
+
+  - `dividend`
+  - `divisor`
+  - `remainder`
+"""
+@component function Modulo(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
+        dividend = RealInput()
+        divisor = RealInput(guess = 1.0) # denominator can not be zero
+        remainder = RealOutput()
+    end
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        remainder.u ~ mod(dividend.u, divisor.u),
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
+end
+
+"""
+    UnaryMinus(; name)
+
+Output the product of -1 and the input.
+
+# Connectors:
+
+  - `input`
+  - `output`
+"""
+@component function UnaryMinus(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
+        input = RealInput()
+        output = RealOutput()
+    end
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        output.u ~ -(input.u),
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
+end
+
+"""
+    Floor(; name)
+
+Output the floor rounding of the input.
+
+# Connectors:
+
+  - `input`
+  - `output`
+"""
+@component function Floor(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
+        input = RealInput()
+        output = RealOutput()
+    end
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        output.u ~ floor(input.u),
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
+end
+
+"""
+    Ceil(; name)
+
+Output the ceiling rounding of the input.
+
+# Connectors:
+
+  - `input`
+  - `output`
+"""
+@component function Ceil(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
+        input = RealInput()
+        output = RealOutput()
+    end
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        output.u ~ ceil(input.u),
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -220,16 +438,27 @@ If the given function is not composed of simple core methods (e.g. sin, abs, ...
   - `input`
   - `output`
 """
-@mtkmodel StaticNonLinearity begin
-    @structural_parameters begin
-        func
+@component function StaticNonLinearity(; name, func = nothing)
+    @named siso = SISO()
+    @unpack u, y = siso
+
+    pars = @parameters begin
     end
-    @extend u, y = siso = SISO()
-    @equations begin
-        y ~ func(u)
+
+    systems = @named begin
     end
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        y ~ func(u),
+    ]
+
+    sys = System(equations, t, vars, pars; name, systems)
+    return extend(sys, siso)
 end
-StaticNonLinearity.f(func; name) = StaticNonLinearity(; func, name)
+StaticNonLinearity(func; name) = StaticNonLinearity(; func, name)
 
 """
     Abs(; name)
@@ -341,15 +570,24 @@ Output the arc tangent of the input.
   - `input2`
   - `output`
 """
-@mtkmodel Atan2 begin
-    @components begin
+@component function Atan2(; name)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
         input1 = RealInput()
         input2 = RealInput()
         output = RealOutput()
     end
-    @equations begin
-        output.u ~ atan(input1.u, input2.u)
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        output.u ~ atan(input1.u, input2.u),
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """

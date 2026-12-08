@@ -1,5 +1,9 @@
 # ModelingToolkit Standard Library: Mechanical Components
 
+```@docs
+ModelingToolkitStandardLibrary.Mechanical
+```
+
 ```@contents
 Pages = ["mechanical.md"]
 Depth = 3
@@ -45,6 +49,7 @@ RotationalFriction
 ```@docs
 Torque
 Speed
+Position
 ```
 
 ### Rotational Sensors
@@ -52,6 +57,7 @@ Speed
 ```@docs
 AngleSensor
 SpeedSensor
+AccSensor
 TorqueSensor
 RelSpeedSensor
 ```

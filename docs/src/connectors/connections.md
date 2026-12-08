@@ -3,7 +3,7 @@
 In Physical Network Acausal modeling, each physical domain must define a **connector** to combine model components.  Each physical domain **connector** defines a minimum of 2 variables, one which is called a *Through* variable, and one which is called an *Across* variable.  Both Modelica and SimScape define these variables in the same way:
 
   - [Modelica Connectors](https://mbe.modelica.university/components/connectors/#acausal-connection)
-  - [SimScape Connectors](https://www.mathworks.com/help/simscape/ug/basic-principles-of-modeling-physical-networks.html#bq89sba-6)
+  - Simscape connector documentation
 
 However, the standard libraries differ on the selection of the Across variable for the Mechanical Translation and Rotation libraries, Modelica choosing position and angle and SimScape choosing velocity and angular velocity, respectively for Translation and Rotation.  Modelica describes their decision [here](https://mbe.modelica.university/components/connectors/simple_domains/).  In summary, they would like to provide less integration in the model to avoid lossy numerical behavior, but this decision assumes the lowest order derivative is needed by the model.  Numerically it is possible to define the connector either way, but there are some consequences of this decision, and therefore we will study them in detail here as they relate to ModelingToolkit.
 
@@ -89,7 +89,7 @@ We can generate the above relationship with ModelingToolkit and the ModelingTool
 As can be seen, this will give a 1 equation model matching our energy dissipation relationship
 
 ```@example connections
-using ModelingToolkitStandardLibrary.Electrical, ModelingToolkit, DifferentialEquations
+using ModelingToolkitStandardLibrary.Electrical, ModelingToolkit, OrdinaryDiffEq
 using ModelingToolkit: t_nounits as t
 using Plots
 
@@ -102,9 +102,9 @@ end
 eqs = [connect(capacitor.p, resistor.p)
        connect(resistor.n, ground.g, capacitor.n)]
 
-@named model = ODESystem(eqs, t; systems)
+@named model = System(eqs, t; systems)
 
-sys = structural_simplify(model)
+sys = mtkcompile(model)
 
 println.(equations(sys))
 nothing # hide
@@ -113,7 +113,7 @@ nothing # hide
 The solution shows what we would expect, a non-linear dissipation of voltage and related decrease in current flow…
 
 ```@example connections
-prob = ODEProblem(sys, [1.0], (0, 10.0), [])
+prob = ODEProblem(sys, [capacitor.v => 1.0], (0, 10.0))
 sol = solve(prob)
 
 p1 = plot(sol, idxs = [capacitor.v])
@@ -136,17 +136,17 @@ using ModelingToolkitStandardLibrary
 const TV = ModelingToolkitStandardLibrary.Mechanical.Translational
 
 systems = @named begin
-    damping = TV.Damper(d = 1, flange_a.v = 1)
-    body = TV.Mass(m = 1, v = 1)
+    damping = TV.Damper(d = 1)
+    body = TV.Mass(m = 1)
     ground = TV.Fixed()
 end
 
 eqs = [connect(damping.flange_a, body.flange)
        connect(ground.flange, damping.flange_b)]
 
-@named model = ODESystem(eqs, t; systems)
+@named model = System(eqs, t; systems)
 
-sys = structural_simplify(model)
+sys = mtkcompile(model)
 
 println.(full_equations(sys))
 nothing # hide
@@ -155,7 +155,8 @@ nothing # hide
 As expected, we have a similar solution…
 
 ```@example connections
-prob = ODEProblem(sys, [], (0, 10.0), [])
+prob = ODEProblem(
+    sys, [], (0, 10.0); initialization_eqs = [sys.body.s ~ 0, sys.body.v ~ 1])
 sol_v = solve(prob)
 
 p1 = plot(sol_v, idxs = [body.v])
@@ -171,7 +172,7 @@ Now, let's consider the position-based approach.  We can build the same model wi
 const TP = ModelingToolkitStandardLibrary.Mechanical.TranslationalPosition
 
 systems = @named begin
-    damping = TP.Damper(d = 1, va = 1, vb = 0.0)
+    damping = TP.Damper(d = 1)
     body = TP.Mass(m = 1, v = 1)
     ground = TP.Fixed(s_0 = 0)
 end
@@ -179,9 +180,9 @@ end
 eqs = [connect(damping.flange_a, body.flange)
        connect(ground.flange, damping.flange_b)]
 
-@named model = ODESystem(eqs, t; systems)
+@named model = System(eqs, t; systems)
 
-sys = structural_simplify(model)
+sys = mtkcompile(model)
 
 println.(full_equations(sys))
 nothing # hide
@@ -190,7 +191,8 @@ nothing # hide
 As can be seen, we get exactly the same result.  The only difference here is that we are solving an extra equation, which allows us to plot the body position as well.
 
 ```@example connections
-prob = ODEProblem(sys, [], (0, 10.0), [])
+prob = ODEProblem(
+    sys, [], (0, 10.0); initialization_eqs = [sys.body.s ~ 0, sys.body.v ~ 1])
 sol_p = solve(prob)
 
 p1 = plot(sol_p, idxs = [body.v])
@@ -225,21 +227,21 @@ In this problem, we have a mass, spring, and damper which are connected to a fix
 
 #### Damper
 
-The damper will connect the flange/flange 1 (`flange_a`) to the mass, and flange/flange 2 (`flange_b`) to the fixed point.  For both position- and velocity-based domains, we set the damping constant `d=1` and `va=1` and leave the default for `v_b_0` at 0.  For the position domain, we also need to set the initial positions for `flange_a` and `flange_b`.
+The damper will connect the flange/flange 1 (`flange_a`) to the mass, and flange/flange 2 (`flange_b`) to the fixed point.  For both position- and velocity-based domains, we set the damping constant `d=1` and `va=1` and leave the default for `v_b_0` at 0.
 
 ```@example connections
-@named dv = TV.Damper(d = 1, flange_a.v = 1)
-@named dp = TP.Damper(d = 1, va = 1, vb = 0.0, flange_a__s = 3, flange_b__s = 1)
+@named dv = TV.Damper(d = 1)
+@named dp = TP.Damper(d = 1)
 nothing # hide
 ```
 
 #### Spring
 
-The spring will connect the flange/flange 1 (`flange_a`) to the mass, and flange/flange 2 (`flange_b`) to the fixed point.  For both position- and velocity-based domains, we set the spring constant `k=1`.  The velocity domain then requires the initial velocity `va` and initial spring stretch `delta_s`.  The position domain instead needs the initial positions for `flange_a` and `flange_b` and the natural spring length `l`.
+The spring will connect the flange/flange 1 (`flange_a`) to the mass, and flange/flange 2 (`flange_b`) to the fixed point.  For both position- and velocity-based domains, we set the spring constant `k=1`.  The velocity domain then requires the initial velocity `va` and initial spring stretch `delta_s`. The position domain instead needs the natural spring length `l`.
 
 ```@example connections
-@named sv = TV.Spring(k = 1, flange_a__v = 1, delta_s = 1)
-@named sp = TP.Spring(k = 1, flange_a__s = 3, flange_b__s = 1, l = 1)
+@named sv = TV.Spring(k = 1)
+@named sp = TP.Spring(k = 1, l = 1)
 nothing # hide
 ```
 
@@ -248,7 +250,7 @@ nothing # hide
 For both position- and velocity-based domains, we set the mass `m=1` and initial velocity `v=1`. Like the damper, the position domain requires the position initial conditions set as well.
 
 ```@example connections
-@named bv = TV.Mass(m = 1, v = 1)
+@named bv = TV.Mass(m = 1)
 @named bp = TP.Mass(m = 1, v = 1, s = 3)
 nothing # hide
 ```
@@ -270,18 +272,18 @@ As can be seen, the position-based domain requires more initial condition inform
 Let's define a quick function to simplify and solve the 2 different systems. Note, we will solve with a fixed time step and a set tolerance to compare the numerical differences.
 
 ```@example connections
-function simplify_and_solve(damping, spring, body, ground)
+function simplify_and_solve(damping, spring, body, ground; initialization_eqs = Equation[])
     eqs = [connect(spring.flange_a, body.flange, damping.flange_a)
            connect(spring.flange_b, damping.flange_b, ground.flange)]
 
-    @named model = ODESystem(eqs, t; systems = [ground, body, spring, damping])
+    @named model = System(eqs, t; systems = [ground, body, spring, damping])
 
-    sys = structural_simplify(model)
+    sys = mtkcompile(model)
 
     println.(full_equations(sys))
 
-    prob = ODEProblem(sys, [], (0, 10.0), [])
-    sol = solve(prob; dt = 0.1, adaptive = false, reltol = 1e-9, abstol = 1e-9)
+    prob = ODEProblem(sys, [], (0, 10.0); initialization_eqs, fully_determined = true)
+    sol = solve(prob; abstol = 1e-9, reltol = 1e-9)
 
     return sol
 end
@@ -291,7 +293,10 @@ nothing # hide
 Now let's solve the velocity domain model
 
 ```@example connections
-solv = simplify_and_solve(dv, sv, bv, gv);
+initialization_eqs = [bv.s ~ 3
+                      bv.v ~ 1
+                      sv.delta_s ~ 1]
+solv = simplify_and_solve(dv, sv, bv, gv; initialization_eqs);
 nothing # hide
 ```
 
@@ -346,12 +351,11 @@ By definition, the spring stretch is
 \Delta s = s - s_{b_0} - l
 ```
 
-Which means both systems are actually solving the same exact system.  We can plot the numerical difference between the 2 systems and see the result is negligible.
+Which means both systems are actually solving the same exact system.  We can plot the numerical difference between the 2 systems and see the result is negligible (much less than the tolerance of 1e-9).
 
 ```@example connections
 plot(title = "numerical difference: vel. vs. pos. domain", xlabel = "time [s]",
     ylabel = "solv[bv.v] .- solp[bp.v]")
 time = 0:0.1:10
 plot!(time, (solv(time)[bv.v] .- solp(time)[bp.v]), label = "")
-Plots.ylims!(-1e-15, 1e-15)
 ```

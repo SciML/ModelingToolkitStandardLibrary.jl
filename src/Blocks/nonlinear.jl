@@ -1,4 +1,3 @@
-_clamp(u, u_min, u_max) = max(min(u, u_max), u_min)
 _dead_zone(u, u_min, u_max) = ifelse(u > u_max, u - u_max, ifelse(u < u_min, u - u_min, 0))
 
 """
@@ -16,18 +15,18 @@ Limit the range of a signal.
   - `input`
   - `output`
 """
-@component function Limiter(; name, y_max, y_min = y_max > 0 ? -y_max : -Inf)
+@component function Limiter(; name, y_max = nothing, y_min = y_max > 0 ? -y_max : -Inf)
     @symcheck y_max ≥ y_min || throw(ArgumentError("`y_min` must be smaller than `y_max`"))
     m = (y_max + y_min) / 2
-    @named siso = SISO(u_start = m, y_start = m) # Default signals to center of saturation to minimize risk of saturation while linearizing etc.
+    siso = SISO(u_start = m, y_start = m, name = :siso) # Default signals to center of saturation to minimize risk of saturation while linearizing etc.
     @unpack u, y = siso
-    pars = @parameters y_max=y_max [description = "Maximum allowed output of Limiter $name"] y_min=y_min [
-        description = "Minimum allowed output of Limiter $name"
+    pars = @parameters y_max = y_max [description = "Maximum allowed output of Limiter $name"] y_min = y_min [
+        description = "Minimum allowed output of Limiter $name",
     ]
     eqs = [
-        y ~ _clamp(u, y_min, y_max)
+        y ~ clamp(u, y_min, y_max),
     ]
-    extend(ODESystem(eqs, t, [], pars; name = name), siso)
+    extend(System(eqs, t, [], pars; name = name), siso)
 end
 
 """
@@ -57,22 +56,35 @@ If the input is within `u_min` ... `u_max`, the output is zero. Outside of this 
   - `input`
   - `output`
 """
-@mtkmodel DeadZone begin
-    @parameters begin
-        u_max, [description = "Upper limit of dead zone of DeadZone"]
-        u_min = -u_max, [description = "Lower limit of dead zone of DeadZone"]
-    end
-    begin
-        if !ModelingToolkit.isvariable(u_max)
-            u_max ≥ u_min || throw(ArgumentError("`u_min` must be smaller than `u_max`"))
-        end
+@component function DeadZone(; name, u_max = nothing, u_min = nothing)
+    # Set default for u_min based on u_max
+    _u_min = isnothing(u_min) ? (isnothing(u_max) ? nothing : -u_max) : u_min
+
+    # Validation (only if u_max is a concrete value)
+    if !isnothing(u_max) && !(u_max isa Symbolics.Num)
+        u_max ≥ _u_min || throw(ArgumentError("`u_min` must be smaller than `u_max`"))
     end
 
-    @extend u, y = siso = SISO()
+    @named siso = SISO()
+    @unpack u, y = siso
 
-    @equations begin
-        y ~ _dead_zone(u, u_min, u_max)
+    pars = @parameters begin
+        u_max = u_max, [description = "Upper limit of dead zone of DeadZone"]
+        u_min = _u_min, [description = "Lower limit of dead zone of DeadZone"]
     end
+
+    systems = @named begin
+    end
+
+    vars = @variables begin
+    end
+
+    equations = Equation[
+        y ~ _dead_zone(u, u_min, u_max),
+    ]
+
+    sys = System(equations, t, vars, pars; name, systems)
+    return extend(sys, siso)
 end
 
 """
@@ -93,20 +105,31 @@ Initial value of state `Y` can be set with `int.y`
   - `input`
   - `output`
 """
-@mtkmodel SlewRateLimiter begin
-    @parameters begin
-        rising = 1.0, [description = "Maximum rising slew rate of SlewRateLimiter"]
-        falling = -rising, [description = "Derivative time constant of SlewRateLimiter"]
-        Td = 0.001, [description = "Derivative time constant"]
+@component function SlewRateLimiter(;
+        name, y_start = 0.0, rising = 1.0, falling = -rising, Td = 0.001
+    )
+    pars = @parameters begin
+        rising = rising, [description = "Maximum rising slew rate of SlewRateLimiter"]
+        falling = falling, [description = "Derivative time constant of SlewRateLimiter"]
+        Td = Td, [description = "Derivative time constant"]
+        y_start = y_start
     end
-    begin
-        getdefault(rising) ≥ getdefault(falling) ||
-            throw(ArgumentError("`rising` must be smaller than `falling`"))
-        getdefault(Td) > 0 ||
-            throw(ArgumentError("Time constant `Td` must be strictly positive"))
-    end
-    @extend u, y = siso = SISO(; y_start)
-    @equations begin
-        D(y) ~ max(min((u - y) / Td, rising), falling)
-    end
+
+    getdefault(rising) ≥ getdefault(falling) ||
+        throw(ArgumentError("`rising` must be smaller than `falling`"))
+    getdefault(Td) > 0 ||
+        throw(ArgumentError("Time constant `Td` must be strictly positive"))
+
+    @named siso = SISO()
+    @unpack y, u = siso
+
+    eqs = [
+        D(y) ~ clamp((u - y) / Td, falling, rising),
+    ]
+
+    initialization_eqs = [
+        y ~ y_start,
+    ]
+
+    return extend(System(eqs, t, [], pars; name, initialization_eqs), siso)
 end
