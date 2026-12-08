@@ -17,9 +17,10 @@ ENV["GKSwstype"] = "100"
 
 include("pages.jl")
 
-makedocs(sitename = "ModelingToolkitStandardLibrary.jl",
+makedocs(
+    sitename = "ModelingToolkitStandardLibrary.jl",
     authors = "Julia Computing",
-    modules = [ModelingToolkit,
+    modules = [
         ModelingToolkitStandardLibrary,
         ModelingToolkitStandardLibrary.Blocks,
         ModelingToolkitStandardLibrary.Mechanical,
@@ -29,12 +30,20 @@ makedocs(sitename = "ModelingToolkitStandardLibrary.jl",
         ModelingToolkitStandardLibrary.Electrical,
         ModelingToolkitStandardLibrary.Thermal,
         ModelingToolkitStandardLibrary.Hydraulic,
-        ModelingToolkitStandardLibrary.Hydraulic.IsothermalCompressible],
-    clean = true, doctest = false, linkcheck = true,
-    warnonly = [:docs_block, :missing_docs, :cross_references],
-    format = Documenter.HTML(assets = ["assets/favicon.ico"],
-        canonical = "https://docs.sciml.ai/ModelingToolkitStandardLibrary/stable/"),
-    pages = pages)
+        ModelingToolkitStandardLibrary.Hydraulic.IsothermalCompressible,
+    ],
+    clean = true,
+    checkdocs = :exports,
+    doctest = true,
+    linkcheck = true,
+    format = Documenter.HTML(
+        assets = ["assets/favicon.ico"],
+        canonical = "https://docs.sciml.ai/ModelingToolkitStandardLibrary/stable/"
+    ),
+    pages = pages
+)
 
-deploydocs(repo = "github.com/SciML/ModelingToolkitStandardLibrary.jl";
-    push_preview = true)
+deploydocs(
+    repo = "github.com/SciML/ModelingToolkitStandardLibrary.jl";
+    push_preview = true
+)

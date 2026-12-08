@@ -3,14 +3,11 @@ Library to model 1-dimensional, translational mechanical systems
 """
 module Translational
 
-using ModelingToolkit, Symbolics
-using ModelingToolkit: getdefault
+using ModelingToolkitBase: ModelingToolkitBase, @component, @connector, @named,
+    @parameters, Flow, System, compose, t_nounits as t, D_nounits as D
+using Symbolics: Symbolics, @variables, Equation
 
 using ModelingToolkitStandardLibrary.Blocks: RealInput, RealOutput
-using IfElse: ifelse
-
-@parameters t
-D = Differential(t)
 
 export MechanicalPort
 include("utils.jl")
@@ -21,7 +18,7 @@ include("components.jl")
 export Force, Position, Velocity, Acceleration
 include("sources.jl")
 
-export ForceSensor, PositionSensor
+export ForceSensor, PositionSensor, AccelerationSensor
 include("sensors.jl")
 
 end
