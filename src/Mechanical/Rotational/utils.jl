@@ -1,34 +1,36 @@
-@connector Flange begin
-    phi(t), [description = "Rotation angle of flange"]
-    tau(t), [connect = Flow, description = "Cut torque in flange"]
+"""
+    Flange(; name)
+
+One-dimensional rotational flange of a shaft.
+
+# States
+- `phi(t)`: [`rad`] Absolute rotation angle of the flange.
+- `tau(t)`: [`N.m`] Cut torque in the flange.
+"""
+@connector function Flange(; name, phi = nothing, tau = nothing)
+    vars = @variables begin
+        phi(t) = phi, [description = "Rotation angle of flange"]
+        tau(t) = tau, [connect = Flow, description = "Cut torque in flange"]
+    end
+    System(Equation[], t, vars, []; name)
 end
 
-Base.@doc """
-    Support(;name)
+"""
+    Support(; name)
 
-1-dim. rotational flange of a shaft.
+Support or housing of a one-dimensional rotational shaft.
 
-# States:
-- `phi(t)`: [`rad`] Absolute rotation angle of flange
-- `tau(t)`: [`N.m`] Cut torque in the flange
-""" Flange
-
-@connector Support begin
-    phi(t), [description = "Rotation angle of flange"]
-    tau(t), [connect = Flow, description = "Cut torque in flange"]
+# States
+- `phi(t)`: [`rad`] Absolute rotation angle of the support or housing.
+- `tau(t)`: [`N.m`] Cut torque in the support or housing.
+"""
+@connector function Support(; name, phi = nothing, tau = nothing)
+    vars = @variables begin
+        phi(t) = phi, [description = "Rotation angle of flange"]
+        tau(t) = tau, [connect = Flow, description = "Cut torque in flange"]
+    end
+    System(Equation[], t, vars, []; name)
 end
-
-# Base.@doc """
-#     InternalSupport(;name, tau)
-
-# 1-dim. rotational flange of a shaft.
-
-# - `tau`: External support torque (must be computed via torque balance in model where InternalSupport is used; = flange.tau)
-
-# # States:
-# - `phi(t)`: [`rad`] Absolute rotation angle of flange
-# - `tau(t)`: [`N.m`] Cut torque in the flange
-# """ Flange
 
 # @connector function InternalSupport(; name, tau)
 #     @named flange = Flange()
@@ -36,18 +38,8 @@ end
 #     # tau(t), [connect = Flow, description = "Cut torque in support $name"],)
 #     equations = [flange.tau ~ tau
 #                  flange.phi ~ phi]
-#     ODESystem(equations, t, [phi], [], name = name, systems = [flange]) # NOTE: tau not included since it belongs elsewhere
+#     System(equations, t, [phi], [], name = name, systems = [flange]) # NOTE: tau not included since it belongs elsewhere
 # end
-
-Base.@doc """
-    Support(;name)
-
-Support/housing of a 1-dim. rotational shaft
-
-# States:
-- `phi(t)`: [`rad`] Absolute rotation angle of the support/housing
-- `tau(t)`: [`N.m`] Cut torque in the support/housing
-""" Support
 
 """
     PartialCompliant(;  name, phi_rel = 0.0, tau = 0.0)
@@ -61,24 +53,31 @@ Partial model for the compliant connection of two rotational 1-dim. shaft flange
 
 # Connectors:
 
-  - `flange_a` [Flange](@ref)
-  - `flange_b` [Flange](@ref)
+  - `flange_a` [`Flange`](@ref)
+  - `flange_b` [`Flange`](@ref)
 
 """
-@mtkmodel PartialCompliant begin
-    @components begin
+@component function PartialCompliant(; name, phi_rel = nothing, tau = nothing)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
         flange_a = Flange()
         flange_b = Flange()
     end
-    @variables begin
-        phi_rel(t) = 0.0, [description = "Relative rotation angle between flanges"]
-        tau(t) = 0.0, [description = "Torque between flanges"]
+
+    vars = @variables begin
+        phi_rel(t) = phi_rel, [description = "Relative rotation angle between flanges", guess = 0.0]
+        tau(t) = tau, [description = "Torque between flanges", guess = 0.0]
     end
-    @equations begin
-        phi_rel ~ flange_b.phi - flange_a.phi
-        flange_b.tau ~ tau
-        flange_a.tau ~ -tau
-    end
+
+    equations = Equation[
+        phi_rel ~ flange_b.phi - flange_a.phi,
+        flange_b.tau ~ tau,
+        flange_a.tau ~ -tau,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -95,27 +94,35 @@ Partial model for the compliant connection of two rotational 1-dim. shaft flange
 
 # Connectors:
 
-  - `flange_a` [Flange](@ref)
-  - `flange_b` [Flange](@ref)
+  - `flange_a` [`Flange`](@ref)
+  - `flange_b` [`Flange`](@ref)
 """
-@mtkmodel PartialCompliantWithRelativeStates begin
-    @components begin
+@component function PartialCompliantWithRelativeStates(; name, phi_rel = nothing, w_rel = nothing, a_rel = nothing, tau = nothing)
+    pars = @parameters begin
+    end
+
+    systems = @named begin
         flange_a = Flange()
         flange_b = Flange()
     end
-    @variables begin
-        phi_rel(t) = 0.0, [description = "Relative rotation angle between flanges"]
-        w_rel(t) = 0.0, [description = "Relative angular velocity between flanges"]
-        a_rel(t) = 0.0, [description = "Relative angular acceleration between flanges"]
-        tau(t) = 0.0, [description = "Torque between flanges"]
+
+    vars = @variables begin
+        phi_rel(t) = phi_rel, [description = "Relative rotation angle between flanges", guess = 0.0]
+        w_rel(t) = w_rel, [description = "Relative angular velocity between flanges", guess = 0.0]
+        a_rel(t) = a_rel,
+            [description = "Relative angular acceleration between flanges", guess = 0.0]
+        tau(t) = tau, [description = "Torque between flanges", guess = 0.0]
     end
-    @equations begin
-        phi_rel ~ flange_b.phi - flange_a.phi
-        D(phi_rel) ~ w_rel
-        D(w_rel) ~ a_rel
-        flange_b.tau ~ tau
-        flange_a.tau ~ -tau
-    end
+
+    equations = Equation[
+        phi_rel ~ flange_b.phi - flange_a.phi,
+        D(phi_rel) ~ w_rel,
+        D(w_rel) ~ a_rel,
+        flange_b.tau ~ tau,
+        flange_a.tau ~ -tau,
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -129,7 +136,7 @@ Partial model for a component with one rotational 1-dim. shaft flange and a supp
 
 # Connectors:
 
-  - `flange` [Flange](@ref)
+  - `flange` [`Flange`](@ref)
 
 # Parameters:
 
@@ -138,16 +145,20 @@ Partial model for a component with one rotational 1-dim. shaft flange and a supp
 @component function PartialElementaryOneFlangeAndSupport2(; name, use_support = false)
     @named flange = Flange()
     sys = [flange]
-    @variables phi_support(t)=0.0 [description = "Absolute angle of support flange"]
+    @variables phi_support(t) [
+        description = "Absolute angle of support flange", guess = 0.0,
+    ]
     if use_support
         @named support = Support()
-        eqs = [support.phi ~ phi_support
-            support.tau ~ -flange.tau]
+        eqs = [
+            support.phi ~ phi_support
+            support.tau ~ -flange.tau
+        ]
         push!(sys, support)
     else
         eqs = [phi_support ~ 0]
     end
-    return compose(ODESystem(eqs, t, [phi_support], []; name = name), sys)
+    return compose(System(eqs, t, [phi_support], []; name = name), sys)
 end
 
 """
@@ -161,9 +172,9 @@ Partial model for a component with two rotational 1-dim. shaft flanges and a sup
 
 # Connectors:
 
-  - `flange_a` [Flange](@ref)
-  - `flange_b` [Flange](@ref)
-  - `support` [Support](@ref)  if `use_support == true`
+  - `flange_a` [`Flange`](@ref)
+  - `flange_b` [`Flange`](@ref)
+  - `support` [`Support`](@ref)  if `use_support == true`
 
 # Parameters:
 
@@ -173,14 +184,18 @@ Partial model for a component with two rotational 1-dim. shaft flanges and a sup
     @named flange_a = Flange()
     @named flange_b = Flange()
     sys = [flange_a, flange_b]
-    @variables phi_support(t)=0.0 [description = "Absolute angle of support flange"]
+    @variables phi_support(t) [
+        description = "Absolute angle of support flange", guess = 0.0,
+    ]
     if use_support
         @named support = Support()
-        eqs = [support.phi ~ phi_support
-            support.tau ~ -flange_a.tau - flange_b.tau]
+        eqs = [
+            support.phi ~ phi_support
+            support.tau ~ -flange_a.tau - flange_b.tau
+        ]
         push!(sys, support)
     else
         eqs = [phi_support ~ 0]
     end
-    return compose(ODESystem(eqs, t, [phi_support], []; name = name), sys)
+    return compose(System(eqs, t, [phi_support], []; name = name), sys)
 end

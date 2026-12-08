@@ -12,71 +12,98 @@ Initial value of integrator state ``x`` can be set with `x`
 # Parameters:
 
   - `k`: Gain of integrator
+
+# Unknowns:
+
+  - `x`: State of Integrator. Defaults to 0.0.
 """
-@mtkmodel Integrator begin
-    @extend u, y = siso = SISO()
-    @variables begin
-        x(t) = 0.0, [description = "State of Integrator"]
+@component function Integrator(; name, k = 1, x = 0.0)
+    @named siso = SISO()
+    @unpack u, y = siso
+
+    pars = @parameters begin
+        k = k, [description = "Gain"]
     end
-    @parameters begin
-        k = 1, [description = "Gain"]
+
+    systems = @named begin
     end
-    @equations begin
-        D(x) ~ k * u
-        y ~ x
+
+    vars = @variables begin
+        x(t) = x, [description = "State of Integrator"]
     end
+
+    equations = Equation[
+        D(x) ~ k * u,
+        y ~ x,
+    ]
+
+    sys = System(equations, t, vars, pars; name, systems)
+    return extend(sys, siso)
 end
+
 """
     Derivative(; name, k = 1, T, x = 0.0)
 
 Outputs an approximate derivative of the input. The transfer function of this block is
-Initial value of the state ``x`` can be set with `x`
 
 ```
-k       k
-─ - ──────────
-T    2 ⎛    1⎞
-    T ⋅⎜s + ─⎟
-       ⎝    T⎠
+k      k        ks
+─ - ─────── = ──────
+T   sT² + T   sT + 1
 ```
 
 and a state-space realization is given by `ss(-1/T, 1/T, -k/T, k/T)`
 where `T` is the time constant of the filter.
 A smaller `T` leads to a more ideal approximation of the derivative.
 
+Initial value of the state ``x`` can be set with `x`.
+
 # Parameters:
 
   - `k`: Gain
-  - `T`: [s] Time constants (T>0 required; T=0 is ideal derivative block)
+  - `T`: [s] Time constant (T>0 required; T=0 is ideal derivative block)
+
+# Unknowns:
+
+  - `x`: Unknown of Derivative. Defaults to 0.0.
 
 # Connectors:
 
   - `input`
   - `output`
 """
-@mtkmodel Derivative begin
-    @extend u, y = siso = SISO()
-    @variables begin
-        x(t) = 0.0, [description = "Derivative-filter state"]
-    end
-    @parameters begin
+@component function Derivative(; name, k = 1, T = nothing, x = 0.0)
+    @symcheck T > 0 ||
+        throw(ArgumentError("Time constant `T` has to be strictly positive"))
+
+    @named siso = SISO()
+    @unpack u, y = siso
+
+    pars = @parameters begin
         T = T, [description = "Time constant"]
-        k = 1, [description = "Gain"]
+        k = k, [description = "Gain"]
     end
-    begin
-        @symcheck T > 0 ||
-                  throw(ArgumentError("Time constant `T` has to be strictly positive"))
+
+    systems = @named begin
     end
-    @equations begin
-        D(x) ~ (u - x) / T
-        y ~ (k / T) * (u - x)
+
+    vars = @variables begin
+        x(t) = x, [description = "Derivative-filter state"]
     end
+
+    equations = Equation[
+        D(x) ~ (u - x) / T,
+        y ~ (k / T) * (u - x),
+    ]
+
+    sys = System(equations, t, vars, pars; name, systems)
+    return extend(sys, siso)
 end
 
 """
     FirstOrder(; name, k = 1.0, T, x = 0.0, lowpass = true)
 
-A first-order filter with a single real pole in `s = -T` and gain `k`. If `lowpass=true` (default), the transfer function
+A first-order filter with a single real pole at `s = -1/T` and gain `k`. If `lowpass=true` (default), the transfer function
 is given by ``Y(s)/U(s) = ``
 
 
@@ -89,9 +116,9 @@ sT + 1
 and if `lowpass=false`, by
 
 ```
-sT + 1 - k
-──────────
-  sT + 1
+ k*sT
+───────
+sT + 1
 ```
 
 Initial value of the state `x` can be set with `x`
@@ -108,26 +135,32 @@ Initial value of the state `x` can be set with `x`
 
 See also [`SecondOrder`](@ref)
 """
-@mtkmodel FirstOrder begin
-    @extend u, y = siso = SISO()
-    @structural_parameters begin
-        lowpass = true
-    end
-    @variables begin
-        x(t) = 0.0, [description = "State of FirstOrder filter"]
-    end
-    @parameters begin
+@component function FirstOrder(; name, lowpass = true, T = nothing, k = 1.0, x = 0.0)
+    @symcheck T > 0 ||
+        throw(ArgumentError("Time constant `T` has to be strictly positive"))
+
+    @named siso = SISO()
+    @unpack u, y = siso
+
+    pars = @parameters begin
         T = T, [description = "Time constant"]
-        k = 1.0, [description = "Gain"]
+        k = k, [description = "Gain"]
     end
-    begin
-        @symcheck T > 0 ||
-                  throw(ArgumentError("Time constant `T` has to be strictly positive"))
+
+    systems = @named begin
     end
-    @equations begin
-        D(x) ~ (k * u - x) / T
-        lowpass ? y ~ x : y ~ k * u - x
+
+    vars = @variables begin
+        x(t) = x, [description = "State of FirstOrder filter"]
     end
+
+    equations = Equation[
+        D(x) ~ (k * u - x) / T,
+        lowpass ? (y ~ x) : (y ~ k * u - x),
+    ]
+
+    sys = System(equations, t, vars, pars; name, systems)
+    return extend(sys, siso)
 end
 
 """
@@ -157,22 +190,32 @@ Initial value of the state `x` can be set with `x`, and of derivative state `xd`
   - `input`
   - `output`
 """
-@mtkmodel SecondOrder begin
-    @extend u, y = siso = SISO()
-    @variables begin
-        x(t) = 0.0, [description = "State of SecondOrder filter"]
-        xd(t) = 0.0, [description = "Derivative state of SecondOrder filter"]
+@component function SecondOrder(; name, k = 1.0, w = 1.0, d = 1.0, x = nothing, xd = nothing)
+    @named siso = SISO()
+    @unpack u, y = siso
+
+    pars = @parameters begin
+        k = k, [description = "Gain"]
+        w = w, [description = "Bandwidth (angular frequency)"]
+        d = d, [description = "Relative damping"]
     end
-    @parameters begin
-        k = 1.0, [description = "Gain"]
-        w = 1.0, [description = "Bandwidth (angular frequency)"]
-        d = 1.0, [description = "Relative damping"]
+
+    systems = @named begin
     end
-    @equations begin
-        D(x) ~ xd
-        D(xd) ~ w * (w * (k * u - x) - 2 * d * xd)
-        y ~ x
+
+    vars = @variables begin
+        x(t) = x, [description = "State of SecondOrder filter", guess = 0.0]
+        xd(t) = xd, [description = "Derivative state of SecondOrder filter", guess = 0.0]
     end
+
+    equations = Equation[
+        D(x) ~ xd,
+        D(xd) ~ w * (w * (k * u - x) - 2 * d * xd),
+        y ~ x,
+    ]
+
+    sys = System(equations, t, vars, pars; name, systems)
+    return extend(sys, siso)
 end
 
 """
@@ -198,29 +241,35 @@ U(s) = k (1 + \\dfrac{1}{sT}) E(S)
 
 See also [`LimPI`](@ref)
 """
-@mtkmodel PI begin
-    @parameters begin
-        k = 1.0, [description = "Proportional gain"]
-        T = 1.0, [description = "Integrator time constant"]
+@component function PI(; name, k = 1.0, T = 1.0)
+    @symcheck T > 0 ||
+        throw(ArgumentError("Time constant `T` has to be strictly positive"))
+
+    pars = @parameters begin
+        k = k, [description = "Proportional gain"]
+        T = T, [description = "Integrator time constant"]
     end
-    begin
-        @symcheck T > 0 ||
-                  throw(ArgumentError("Time constant `T` has to be strictly positive"))
-    end
-    @components begin
+
+    systems = @named begin
         err_input = RealInput() # control error
         ctr_output = RealOutput() # control signal
         gainPI = Gain(; k)
         addPI = Add()
         int = Integrator(k = 1 / T, x = 0.0)
     end
-    @equations begin
-        connect(err_input, addPI.input1)
-        connect(addPI.output, gainPI.input)
-        connect(gainPI.output, ctr_output)
-        connect(err_input, int.input)
-        connect(int.output, addPI.input2)
+
+    vars = @variables begin
     end
+
+    equations = Equation[
+        connect(err_input, addPI.input1),
+        connect(addPI.output, gainPI.input),
+        connect(gainPI.output, ctr_output),
+        connect(err_input, int.input),
+        connect(int.output, addPI.input2),
+    ]
+
+    return System(equations, t, vars, pars; name, systems)
 end
 
 """
@@ -233,7 +282,7 @@ Text-book version of a PID-controller without actuator saturation and anti-windu
   - `k`: Gain
   - `Ti`: [s] Integrator time constant (Ti>0 required). If set to false, no integral action is used.
   - `Td`: [s] Derivative time constant (Td>0 required). If set to false, no derivative action is used.
-  - `Nd`: [s] Time constant for the derivative approximation (Nd>0 required; Nd=0 is ideal derivative).
+  - `Nd`: [s] Maximum derivative gain (inverse of filter time constant, Nd>0 required; Nd=0 is ideal derivative).
   - `int__x`: Initial value for the integrator.
   - `der__x`: Initial value for the derivative state.
 
@@ -244,19 +293,29 @@ Text-book version of a PID-controller without actuator saturation and anti-windu
 
 See also [`LimPID`](@ref)
 """
-@component function PID(; name, k = 1, Ti = false, Td = false, Nd = 10, int__x = 0,
-    der__x = 0)
+@component function PID(;
+        name, k = 1, Ti = false, Td = false, Nd = 10, int__x = 0,
+        der__x = 0
+    )
     with_I = !isequal(Ti, false)
     with_D = !isequal(Td, false)
     @named err_input = RealInput() # control error
     @named ctr_output = RealOutput() # control signal
-    !isequal(Ti, false) &&
-        (Ti ≥ 0 || throw(ArgumentError("Ti out of bounds, got $(Ti) but expected Ti ≥ 0")))
-    !isequal(Td, false) &&
-        (Td ≥ 0 || throw(ArgumentError("Td out of bounds, got $(Td) but expected Td ≥ 0")))
-    Nd > 0 || throw(ArgumentError("Nd out of bounds, got $(Nd) but expected Nd > 0"))
+    @symcheck Ti ≥ 0 ||
+        throw(ArgumentError("Ti out of bounds, got $(Ti) but expected Ti ≥ 0"))
+    @symcheck Td ≥ 0 ||
+        throw(ArgumentError("Td out of bounds, got $(Td) but expected Td ≥ 0"))
+    @symcheck Nd > 0 ||
+        throw(ArgumentError("Nd out of bounds, got $(Nd) but expected Nd > 0"))
 
-    @named gainPID = Gain(k)
+    pars = @parameters begin
+        k = k, [description = "Proportional gain"]
+        Ti = Ti, [description = "Integrator time constant"]
+        Td = Td, [description = "Derivative time constant"]
+        Nd = Nd, [description = "Derivative limit"]
+    end
+
+    @named gainPID = Gain(; k)
     @named addPID = Add3()
     if with_I
         @named int = Integrator(k = 1 / Ti, x = int__x)
@@ -296,7 +355,7 @@ See also [`LimPID`](@ref)
     else
         push!(eqs, connect(Dzero.output, addPID.input3))
     end
-    ODESystem(eqs, t, [], []; name = name, systems = sys)
+    System(eqs, t, [], pars; name = name, systems = sys)
 end
 
 """
@@ -321,20 +380,27 @@ The simplified expression above is given without the anti-windup protection.
   - `err_input`
   - `ctr_output`
 """
-@component function LimPI(; name, k = 1, T, u_max, u_min = -u_max, Ta, int__x = 0.0)
+@component function LimPI(; name, k = 1, T = nothing, u_max = nothing, u_min = -u_max, Ta = nothing, int__x = 0.0)
     @symcheck Ta > 0 ||
-              throw(ArgumentError("Time constant `Ta` has to be strictly positive"))
+        throw(ArgumentError("Time constant `Ta` has to be strictly positive"))
     @symcheck T > 0 || throw(ArgumentError("Time constant `T` has to be strictly positive"))
     @symcheck u_max ≥ u_min || throw(ArgumentError("u_min must be smaller than u_max"))
+    pars = @parameters begin
+        k = k, [description = "Proportional gain"]
+        T = T, [description = "Integrator time constant"]
+        Ta = Ta, [description = "Tracking time constant"]
+        u_max = u_max, [description = "Upper saturation limit"]
+        u_min = u_min, [description = "Lower saturation limit"]
+    end
     @named err_input = RealInput() # control error
     @named ctr_output = RealOutput() # control signal
-    @named gainPI = Gain(k)
+    @named gainPI = Gain(; k)
     @named addPI = Add()
     @named addTrack = Add()
     @named int = Integrator(k = 1 / T, x = int__x)
     @named limiter = Limiter(y_max = u_max, y_min = u_min)
     @named addSat = Add(k1 = 1, k2 = -1)
-    @named gainTrack = Gain(1 / Ta)
+    @named gainTrack = Gain(k = 1 / Ta)
     sys = [err_input, ctr_output, gainPI, addPI, int, addTrack, limiter, addSat, gainTrack]
     eqs = [
         connect(err_input, addPI.input1),
@@ -349,7 +415,7 @@ The simplified expression above is given without the anti-windup protection.
         connect(addTrack.output, int.input),
         connect(int.output, addPI.input2),
     ]
-    ODESystem(eqs, t, [], []; name = name, systems = sys)
+    System(eqs, t, [], pars; name = name, systems = sys)
 end
 
 """
@@ -375,7 +441,7 @@ where the transfer function for the derivative includes additional filtering, se
   - `Td`: [s] Derivative time constant. Set to `false` to turn off derivative action.
   - `wp`: [0,1] Set-point weighting in the proportional part.
   - `wd`: [0,1] Set-point weighting in the derivative part.
-  - `Nd`: [1/s] Derivative limit, limits the derivative gain to Nd/Td. Reasonable values are ∈ [8, 20]. A higher value gives a better approximation of an ideal derivative at the expense of higher noise amplification.
+  - `Nd`: [1/s] Derivative limit, limits the derivative gain to `Nd*Td`. Reasonable values are ∈ [8, 20]. A higher value gives a better approximation of an ideal derivative at the expense of higher noise amplification.
   - `Ni`: `Ni*Ti` controls the time constant `Ta` of anti-windup tracking. A common (default) choice is `Ta = √(Ti*Td)` which is realized by `Ni = √(Td / Ti)`. Anti-windup can be effectively turned off by setting `Ni = Inf`.
   - `gains`: If `gains = true`, `Ti` and `Td` will be interpreted as gains with a fundamental PID transfer function on parallel form `ki=Ti, kd=Td, k + ki/s + kd*s`.
 
@@ -385,14 +451,16 @@ where the transfer function for the derivative includes additional filtering, se
   - `measurement`
   - `ctr_output`
 """
-@component function LimPID(; name, k = 1, Ti = false, Td = false, wp = 1, wd = 1,
-    Ni = Ti == 0 ? Inf : √(max(Td / Ti, 1e-6)),
-    Nd = 10,
-    u_max = Inf,
-    u_min = u_max > 0 ? -u_max : -Inf,
-    gains = false,
-    int__x = 0.0,
-    der__x = 0.0)
+@component function LimPID(;
+        name, k = 1, Ti = false, Td = false, wp = 1, wd = 1,
+        Ni = Ti == 0 ? Inf : √(max(Td / Ti, 1.0e-6)),
+        Nd = 10,
+        u_max = Inf,
+        u_min = u_max > 0 ? -u_max : -Inf,
+        gains = false,
+        int__x = 0.0,
+        der__x = 0.0
+    )
     with_I = !isequal(Ti, false)
     with_D = !isequal(Td, false)
     with_AWM = Ni != Inf
@@ -400,18 +468,25 @@ where the transfer function for the derivative includes additional filtering, se
         Ti = k / Ti
         Td = Td / k
     end
-    0 ≤ wp ≤ 1 ||
-        throw(ArgumentError("wp out of bounds, got $(wp) but expected wp ∈ [0, 1]"))
-    0 ≤ wd ≤ 1 ||
-        throw(ArgumentError("wd out of bounds, got $(wd) but expected wd ∈ [0, 1]"))
-    !isequal(Ti, false) &&
-        (Ti ≥ 0 || throw(ArgumentError("Ti out of bounds, got $(Ti) but expected Ti ≥ 0")))
-    !isequal(Td, false) &&
-        (Td ≥ 0 || throw(ArgumentError("Td out of bounds, got $(Td) but expected Td ≥ 0")))
+    @symcheck Ti ≥ 0 ||
+        throw(ArgumentError("Ti out of bounds, got $(Ti) but expected Ti ≥ 0"))
+    @symcheck Td ≥ 0 ||
+        throw(ArgumentError("Td out of bounds, got $(Td) but expected Td ≥ 0"))
     @symcheck u_max ≥ u_min || throw(ArgumentError("u_min must be smaller than u_max"))
     @symcheck Nd > 0 ||
-              throw(ArgumentError("Nd out of bounds, got $(Nd) but expected Nd > 0"))
+        throw(ArgumentError("Nd out of bounds, got $(Nd) but expected Nd > 0"))
 
+    pars = @parameters begin
+        k = k, [description = "Proportional gain"]
+        Ti = Ti, [description = "Integrator time constant"]
+        Td = Td, [description = "Derivative time constant"]
+        wp = wp, [description = "Set-point weighting in the proportional part"]
+        wd = wd, [description = "Set-point weighting in the derivative part"]
+        Ni = Ni, [description = "Anti-windup tracking gain"]
+        Nd = Nd, [description = "Derivative limit"]
+        u_max = u_max, [description = "Upper saturation limit"]
+        u_min = u_min, [description = "Lower saturation limit"]
+    end
     @named reference = RealInput()
     @named measurement = RealInput()
     @named ctr_output = RealOutput() # control signal
@@ -423,7 +498,7 @@ where the transfer function for the derivative includes additional filtering, se
         if with_AWM
             @named addI = Add3(k1 = 1, k2 = -1, k3 = 1)
             @named addSat = Add(k1 = 1, k2 = -1)
-            @named gainTrack = Gain(1 / (k * Ni))
+            @named gainTrack = Gain(k = 1 / (k * Ni))
         else
             @named addI = Add(k1 = 1, k2 = -1)
         end
@@ -484,7 +559,7 @@ where the transfer function for the derivative includes additional filtering, se
         push!(eqs, connect(Dzero.output, addPID.input2))
     end
 
-    ODESystem(eqs, t, [], []; name = name, systems = sys)
+    System(eqs, t, [], pars; name = name, systems = sys)
 end
 
 """
@@ -521,8 +596,10 @@ y &= h(x, u)
 
 linearized around the operating point `x₀, u₀`, we have `y0, u0 = h(x₀, u₀), u₀`.
 """
-@component function StateSpace(; A, B, C, D = nothing, x = zeros(size(A, 1)), name,
-    u0 = zeros(size(B, 2)), y0 = zeros(size(C, 1)))
+@component function StateSpace(;
+        A, B, C, D = nothing, x = zeros(size(A, 1)), name,
+        u0 = zeros(size(B, 2)), y0 = zeros(size(C, 1))
+    )
     nx, nu, ny = size(A, 1), size(B, 2), size(C, 1)
     size(A, 2) == nx || error("`A` has to be a square matrix.")
     size(B, 1) == nx || error("`B` has to be of dimension ($nx x $nu).")
@@ -537,19 +614,25 @@ linearized around the operating point `x₀, u₀`, we have `y0, u0 = h(x₀, u�
     end
     @named input = RealInput(nin = nu)
     @named output = RealOutput(nout = ny)
-    @variables x(t)[1:nx]=x [
+    @variables x(t)[1:nx] = x [
         description = "State variables of StateSpace system $name",
     ]
     # pars = @parameters A=A B=B C=C D=D # This is buggy
     eqs = [ # FIXME: if array equations work
-        [Differential(t)(x[i]) ~ sum(A[i, k] * x[k] for k in 1:nx) +
-                                 sum(B[i, j] * (input.u[j] - u0[j]) for j in 1:nu)
-         for i in 1:nx]..., # cannot use D here
-        [output.u[j] ~ sum(C[j, i] * x[i] for i in 1:nx) +
-                       sum(D[j, k] * (input.u[k] - u0[k]) for k in 1:nu) + y0[j]
-         for j in 1:ny]...,
+        [
+            Differential(t)(x[i]) ~
+                sum(A[i, k] * x[k] for k in 1:nx) +
+                sum(B[i, j] * (input.u[j] - u0[j]) for j in 1:nu)
+                for i in 1:nx
+        ]..., # cannot use D here
+        [
+            output.u[j] ~
+                sum(C[j, i] * x[i] for i in 1:nx) +
+                sum(D[j, k] * (input.u[k] - u0[k]) for k in 1:nu) + y0[j]
+                for j in 1:ny
+        ]...,
     ]
-    compose(ODESystem(eqs, t, vcat(x...), [], name = name), [input, output])
+    compose(System(eqs, t, vcat(x...), [], name = name), [input, output])
 end
 
 StateSpace(A, B, C, D = nothing; kwargs...) = StateSpace(; A, B, C, D, kwargs...)
@@ -578,7 +661,7 @@ To set the initial state, it's recommended to set the initial condition for `x`,
   - `input`
   - `output`
 
-See also [`StateSpace`](@ref) which handles MIMO systems, as well as [ControlSystemsMTK.jl](https://juliacontrol.github.io/ControlSystemsMTK.jl/stable/) for an interface between [ControlSystems.jl](https://juliacontrol.github.io/ControlSystems.jl/stable/) and ModelingToolkit.jl for advanced manipulation of transfer functions and linear statespace systems. For linearization, see [`linearize`](@ref) and [Linear Analysis](https://docs.sciml.ai/ModelingToolkitStandardLibrary/stable/API/linear_analysis/).
+See also [`StateSpace`](@ref) which handles MIMO systems, as well as [ControlSystemsMTK.jl](https://juliacontrol.github.io/ControlSystemsMTK.jl/stable/) for an interface between [ControlSystems.jl](https://juliacontrol.github.io/ControlSystems.jl/stable/) and ModelingToolkitBase.jl for advanced manipulation of transfer functions and linear statespace systems. For linearization, see `ModelingToolkit.linearize` and [Linear Analysis](https://docs.sciml.ai/ModelingToolkitStandardLibrary/stable/API/linear_analysis/).
 """
 @component function TransferFunction(; b = [1], a = [1, 1], name)
     nb = length(b)
@@ -595,24 +678,24 @@ See also [`StateSpace`](@ref) which handles MIMO systems, as well as [ControlSys
 
     @parameters begin
         b[1:nb] = b,
-        [
-            description = "Numerator coefficients of transfer function (e.g., 2s + 3 is specified as [2,3])",
-        ]
+            [
+                description = "Numerator coefficients of transfer function (e.g., 2s + 3 is specified as [2,3])",
+            ]
         a[1:na] = a,
-        [
-            description = "Denominator coefficients of transfer function (e.g., `s² + 2ωs + ω^2` is specified as [1, 2ω, ω^2])",
-        ]
+            [
+                description = "Denominator coefficients of transfer function (e.g., `s² + 2ωs + ω^2` is specified as [1, 2ω, ω^2])",
+            ]
         bb[1:(nbb + nb)] = [zeros(nbb); b]
-        d = bb[1] / a[1], [description = "Direct feedthrough gain"]
     end
+    d = bb[1] / a[1] # , [description = "Direct feedthrough gain"]
 
     a = collect(a)
-    @parameters a_end = ifelse(a[end] > 100 * symbolic_eps(sqrt(a' * a)), a[end], 1.0)
+    a_end = ifelse(a[end] > 100 * symbolic_eps(sqrt(a' * a)), a[end], 1.0)
 
-    pars = [collect(b); a; collect(bb); d; a_end]
+    pars = [collect(b); a; collect(bb)]
     @variables begin
         x(t)[1:nx] = zeros(nx),
-        [description = "State of transfer function on controller canonical form"]
+            [description = "State of transfer function on controller canonical form"]
         x_scaled(t)[1:nx] = collect(x) * a_end, [description = "Scaled vector x"]
         u(t), [description = "Input of transfer function"]
         y(t), [description = "Output of transfer function"]
@@ -620,18 +703,21 @@ See also [`StateSpace`](@ref) which handles MIMO systems, as well as [ControlSys
 
     x = collect(x)
     x_scaled = collect(x_scaled)
+    bb = collect(bb)
 
     sts = [x; x_scaled; y; u]
 
     if nx == 0
         eqs = [y ~ d * u]
     else
-        eqs = [D(x_scaled[1]) ~ (-a[2:na]'x_scaled + a_end * u) / a[1]
+        eqs = Equation[
+            D(x_scaled[1]) ~ (-a[2:na]'x_scaled + a_end * u) / a[1]
             D.(x_scaled[2:nx]) .~ x_scaled[1:(nx - 1)]
             y ~ ((bb[2:na] - d * a[2:na])'x_scaled) / a_end + d * u
-            x .~ x_scaled ./ a_end]
+            x .~ x_scaled ./ a_end
+        ]
     end
     push!(eqs, input.u ~ u)
     push!(eqs, output.u ~ y)
-    compose(ODESystem(eqs, t, sts, pars; name = name), input, output)
+    compose(System(eqs, t, sts, pars; name = name), input, output)
 end

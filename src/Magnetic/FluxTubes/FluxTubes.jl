@@ -1,9 +1,8 @@
 module FluxTubes
-using ModelingToolkit
+using ModelingToolkitBase: ModelingToolkitBase, @component, @connector, @named,
+    @parameters, @unpack, @variables, Equation, Flow, System, connect, extend,
+    t_nounits as t, D_nounits as D
 using ...Electrical: Pin
-
-@parameters t
-D = Differential(t)
 
 export PositiveMagneticPort, NegativeMagneticPort, TwoPort
 include("utils.jl")

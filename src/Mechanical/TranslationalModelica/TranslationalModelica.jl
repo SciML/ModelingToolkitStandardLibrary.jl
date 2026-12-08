@@ -3,19 +3,18 @@ Library to model 1-dimensional, translational mechanical components.
 """
 module TranslationalModelica
 
-using ModelingToolkit, Symbolics, IfElse
-using ...Blocks: RealInput, RealOutput
-
-@parameters t
-D = Differential(t)
+using ModelingToolkitBase: ModelingToolkitBase, @component, @connector, @named,
+    @parameters, @unpack, Flow, System, compose, extend, t_nounits as t, D_nounits as D
+using Symbolics: Symbolics, @variables, Equation
+using ...Blocks: RealInput
 
 export Flange
 include("utils.jl")
 
-export Fixed, Mass, Spring, Damper
+export Fixed, Mass, Spring, Damper, SpringDamper
 include("components.jl")
 
-export Force
+export Force, Position
 include("sources.jl")
 
 end

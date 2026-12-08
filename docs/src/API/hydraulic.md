@@ -1,5 +1,9 @@
 # [ModelingToolkit Standard Library: Hydraulic Components](@id hydraulic)
 
+```@docs
+ModelingToolkitStandardLibrary.Hydraulic
+```
+
 ```@contents
 Pages = ["hydraulic.md"]
 Depth = 3
@@ -29,10 +33,17 @@ friction_factor
 
 ```@docs
 Cap
+Open
 TubeBase
 Tube
+FlowDivider
+Valve
 FixedVolume
+Volume
 DynamicVolume
+SpoolValve
+SpoolValve2Way
+Actuator
 ```
 
 ### IsothermalCompressible Sources

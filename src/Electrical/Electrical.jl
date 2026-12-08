@@ -4,20 +4,20 @@ This library contains electrical components to build up analog circuits.
 """
 module Electrical
 
-using ModelingToolkit, Symbolics, IfElse
+using ModelingToolkitBase: ModelingToolkitBase, @component, @connector, @constants,
+    @named, @parameters, @unpack, Flow, System, connect, extend,
+    t_nounits as t, D_nounits as D
+using Symbolics: Symbolics, @register_symbolic, @variables, Equation
 using ..Thermal: HeatPort
 using ..Mechanical.Rotational: Flange, Support
-using ..Blocks: RealInput, RealOutput
-
-@parameters t
-D = Differential(t)
+using ..Blocks: RealInput
 
 export Pin, OnePort
 include("utils.jl")
 
 export Capacitor,
     Ground, Inductor, Resistor, Conductor, Short, IdealOpAmp, EMF,
-    HeatingResistor
+    Diode, VariableResistor
 include("Analog/ideal_components.jl")
 
 export CurrentSensor, PotentialSensor, VoltageSensor, PowerSensor, MultiSensor
@@ -25,6 +25,12 @@ include("Analog/sensors.jl")
 
 export Voltage, Current
 include("Analog/sources.jl")
+
+export NMOS, PMOS
+include("Analog/mosfets.jl")
+
+export NPN, PNP
+include("Analog/transistors.jl")
 
 # include("Digital/gates.jl")
 # include("Digital/sources.jl")
