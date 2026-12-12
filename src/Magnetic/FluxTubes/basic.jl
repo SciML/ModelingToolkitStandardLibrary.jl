@@ -221,33 +221,28 @@ Initial magnetic flux flowing into the port_p can be set with `Phi` ([`Wb`])
   - `rho`: [ohm * m] Resistivity of flux tube material (default: Iron at 20degC)
   - `l`: [m] Average length of eddy current path
   - `A`: [m^2] Cross sectional area of eddy current path
-  - `R`: [ohm] Electrical resistance of eddy current path (default: `rho * l / A`)
+  - `R`: [ohm] Electrical resistance of eddy current path. A negative value (default: `-1`)
+    selects `rho * l / A`.
 
-The default of `R` is evaluated from `rho`, `l` and `A` when a problem is constructed.
-Setting `rho`, `l` or `A` in place on an existing problem (e.g. `prob.ps[ec.l] = 2`)
-leaves `R` unchanged.
-
-A parent-system parameter can be passed as `rho`, `l` or `A`, and `remake` with a new value
-of it updates the default of `R`. If that parameter is itself bound to a third one, `remake`
-of the third one leaves `R` at its previous value; construct a new problem instead.
+The resistance is `rho * l / A` unless `R` is set to a non-negative value, and it follows the
+current values of `rho`, `l` and `A`: setting them when a problem is constructed, in place on
+an existing problem, or through `remake` (also via a parent-system parameter that they are
+bound to) changes the dynamics.
 
 To use a measured resistance, give it directly, as in
-`ODEProblem(sys, [ec.R => 7.0], tspan)`; it takes precedence over the geometry.
-`remake` with a new `p` that does not contain `ec.R` evaluates the default again, even if
-the problem was constructed with a measured resistance, so include `ec.R` in that `p` to
-keep it.
+`ODEProblem(sys, [ec.R => 7.0], tspan)`. It takes precedence over the geometry and stays
+in force through `remake` unless the new `p` contains `ec.R`. While the geometry is used,
+`prob.ps[ec.R]` reads `-1`.
 """
 @component function EddyCurrent(; name, Phi = nothing, rho = 0.098e-6, l = 1, A = 1)
     @named two_port = TwoPort(; Phi)
     @unpack V_m, Phi = two_port
 
-    geometry = (rho, l, A)
-
     pars = @parameters begin
         rho = rho, [description = "Resistivity of flux tube material"]
         l = l, [description = "Average length of eddy current path"]
         A = A, [description = "Cross sectional area of eddy current path"]
-        R, [description = "Electrical resistance of eddy current path"]
+        R = -1.0, [description = "Electrical resistance of eddy current path, negative for rho * l / A"]
     end
 
     systems = @named begin
@@ -257,14 +252,9 @@ keep it.
     end
 
     equations = Equation[
-        D(Phi) ~ V_m * R,
+        D(Phi) ~ V_m * ifelse(R < 0, rho * l / A, R),
     ]
 
-    # A default rather than a binding, so that R can also be set directly. It names symbolic
-    # arguments directly because `remake` reads a bound parameter before updating it.
-    rho_R, l_R, A_R = map((arg, par) -> arg isa Num ? arg : par, geometry, (rho, l, A))
-    initial_conditions = [R => rho_R * l_R / A_R]
-
-    sys = System(equations, t, vars, pars; name, systems, initial_conditions)
+    sys = System(equations, t, vars, pars; name, systems)
     return extend(sys, two_port)
 end
