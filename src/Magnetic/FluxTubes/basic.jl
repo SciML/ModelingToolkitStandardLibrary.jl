@@ -221,18 +221,28 @@ Initial magnetic flux flowing into the port_p can be set with `Phi` ([`Wb`])
   - `rho`: [ohm * m] Resistivity of flux tube material (default: Iron at 20degC)
   - `l`: [m] Average length of eddy current path
   - `A`: [m^2] Cross sectional area of eddy current path
+  - `R`: [ohm] Electrical resistance of eddy current path. A negative value (default: `-1`)
+    selects `rho * l / A`.
+
+The resistance is `rho * l / A` unless `R` is set to a non-negative value, and it follows the
+current values of `rho`, `l` and `A`: setting them when a problem is constructed, in place on
+an existing problem, or through `remake` (also via a parent-system parameter that they are
+bound to) changes the dynamics.
+
+To use a measured resistance, give it directly, as in
+`ODEProblem(sys, [ec.R => 7.0], tspan)`. It takes precedence over the geometry and stays
+in force through `remake` unless the new `p` contains `ec.R`. While the geometry is used,
+`prob.ps[ec.R]` reads `-1`.
 """
 @component function EddyCurrent(; name, Phi = nothing, rho = 0.098e-6, l = 1, A = 1)
     @named two_port = TwoPort(; Phi)
     @unpack V_m, Phi = two_port
 
-    R = rho * l / A # Electrical resistance of eddy current path
-
     pars = @parameters begin
         rho = rho, [description = "Resistivity of flux tube material"]
         l = l, [description = "Average length of eddy current path"]
         A = A, [description = "Cross sectional area of eddy current path"]
-        R = R
+        R = -1.0, [description = "Electrical resistance of eddy current path, negative for rho * l / A"]
     end
 
     systems = @named begin
@@ -242,7 +252,7 @@ Initial magnetic flux flowing into the port_p can be set with `Phi` ([`Wb`])
     end
 
     equations = Equation[
-        D(Phi) ~ V_m * R,
+        D(Phi) ~ V_m * ifelse(R < 0, rho * l / A, R),
     ]
 
     sys = System(equations, t, vars, pars; name, systems)
