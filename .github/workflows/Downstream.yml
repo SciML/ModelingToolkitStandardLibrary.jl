@@ -20,7 +20,10 @@ jobs:
           - { user: SciML, repo: ModelingToolkit.jl, group: Initialization }
           - { user: SciML, repo: ModelingToolkit.jl, group: SymbolicIndexingInterface }
           - { user: SciML, repo: ModelingToolkit.jl, group: Extensions }
-          - { user: SciML, repo: ModelingToolkit.jl, group: Optimization }
+          # The Pyomo/Ipopt solves take hours on the self-hosted runners that `ubuntu-latest`
+          # selects. `ubuntu-24.04` selects a GitHub-hosted runner, as in ModelingToolkit's
+          # test/test_groups.toml.
+          - { user: SciML, repo: ModelingToolkit.jl, group: Optimization, os: ubuntu-24.04 }
           - { user: SciML, repo: ModelingToolkit.jl, group: FMI }
     uses: "SciML/.github/.github/workflows/downstream.yml@v1"
     with:
@@ -28,6 +31,7 @@ jobs:
       repo: "${{ matrix.package.repo }}"
       owner: "${{ matrix.package.user }}"
       group: "${{ matrix.package.group }}"
+      os: "${{ matrix.package.os || 'ubuntu-latest' }}"
     secrets: "inherit"
 
   modelingtoolkit-downstream:
