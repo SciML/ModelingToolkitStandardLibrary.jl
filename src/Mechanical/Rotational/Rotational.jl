@@ -18,7 +18,7 @@ include("components.jl")
 export Torque, ConstantTorque, Speed, Position
 include("sources.jl")
 
-export AngleSensor, SpeedSensor, TorqueSensor, RelSpeedSensor
+export AngleSensor, SpeedSensor, AccSensor, TorqueSensor, RelSpeedSensor
 include("sensors.jl")
 
 end
