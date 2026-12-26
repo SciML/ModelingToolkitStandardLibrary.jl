@@ -1,7 +1,5 @@
 import Base: size, axes, getindex, setindex!
 
-const LogicOrNumber = Union{Logic, Number}
-
 struct StdULogicVector{N} <: AbstractArray{Logic, N}
     logic::Array{Logic, N}
     function StdULogicVector(l::Array)
