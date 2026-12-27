@@ -1,3 +1,5 @@
+using SymbolicUtils: add_worker, unwrap
+
 """
     Gain(; name, k)
 
@@ -64,14 +66,24 @@ Output the product of a gain matrix with the input signal vector.
     vars = @variables begin
     end
 
-    equations = Equation[
-        [
-            output.u[i] ~ sum(K[i, j] * input.u[j] for j in 1:nin)
-                for i in 1:nout
-        ]...,
-    ]
+    equations = if iszero(nout)
+        Equation[]
+    else
+        iszero(nin) && throw(ArgumentError("MatrixGain requires at least one input when there are outputs."))
+        u, y = input.u, output.u
+        Equation[y[i] ~ matrix_gain_sum(K, u, i, nin) for i in 1:nout]
+    end
 
     return System(equations, t, vars, pars; name, systems)
+end
+
+function matrix_gain_sum(K, u, i, nin)
+    isone(nin) && return sum(K[i, j] * u[j] for j in 1:nin)
+    terms = [K[i, j] * u[j] for j in 1:nin]
+    if terms isa Vector{Symbolics.Num}
+        return Symbolics.Num(add_worker(SymReal, map(unwrap, terms)))
+    end
+    return sum(terms)
 end
 
 """
