@@ -704,6 +704,26 @@ end
         end
     end
 
+    @testset "Integer interpolation data" begin
+        @named src = ParametrizedInterpolation(
+            interp_type = ConstantInterpolation, u = [2, 10], x = [0, 10]
+        )
+        @named clk = ContinuousClock()
+        @named integrator = Integrator()
+
+        eqs = [
+            connect(clk.output, src.input),
+            connect(src.output, integrator.input),
+        ]
+        @named model = System(eqs, t; systems = [src, clk, integrator])
+        sys = mtkcompile(model)
+        prob = ODEProblem(sys, [integrator.x => 0.0], (0.0, 5.0))
+        sol = solve(prob, Tsit5())
+
+        @test SciMLBase.successful_retcode(sol)
+        @test sol[integrator.x][end] ≈ 10
+    end
+
     @testset "BSplineInterpolation" begin
         bspline_args = Base.pkgversion(DataInterpolations) < v"9" ?
             (3, :Uniform, :Uniform) : (3, :Uniform)
