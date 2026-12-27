@@ -135,3 +135,27 @@ end
     @test all(abs.(sol[rl.output.u]) .<= 0.51)
     @test all(-1 - 1.0e-5 .<= diff(sol[rl.output.u]) ./ tS .<= 1 + 1.0e-5) # just an approximation
 end
+
+@testset "SlewRateLimiter with symbolic defaults" begin
+    @parameters rate = 1.0 time_constant = 0.001 initial_output = 0.125
+    @named source = Constant(; k = -1.0)
+    @named limiter = SlewRateLimiter(;
+        rising = rate, Td = time_constant, y_start = initial_output
+    )
+    @named model = System(
+        [connect(source.output, limiter.input)], t, [], [rate, time_constant, initial_output];
+        systems = [source, limiter]
+    )
+    sys = mtkcompile(model)
+    prob = ODEProblem(sys, [sys.rate => 0.5], (0.0, 0.5))
+    sol = solve(prob, Rodas4())
+    @test SciMLBase.successful_retcode(sol)
+    # The falling rate is -0.5 throughout this interval, so y(t) = 0.125 - 0.5t.
+    @test sol[sys.limiter.output.u][end] ≈ -0.125
+
+    @parameters lower = -0.5
+    @named falling_limiter = SlewRateLimiter(; falling = lower)
+    @test falling_limiter isa System
+    @test_throws ArgumentError SlewRateLimiter(; name = :limiter, rising = -1, falling = 0)
+    @test_throws ArgumentError SlewRateLimiter(; name = :limiter, Td = 0)
+end
