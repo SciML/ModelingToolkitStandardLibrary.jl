@@ -108,13 +108,17 @@ Initial value of state `Y` can be set with `int.y`
 @component function SlewRateLimiter(;
         name, y_start = 0.0, rising = 1.0, falling = -rising, Td = 0.001
     )
-    rising_value, falling_value = unwrap(rising), unwrap(falling)
+    rising_value = unwrap_const(unwrap(rising))
+    falling_value = unwrap_const(unwrap(falling))
     if rising_value isa Real && falling_value isa Real
         rising_value ≥ falling_value ||
             throw(ArgumentError("`rising` must be greater than or equal to `falling`"))
     end
-    @symcheck Td > 0 ||
-        throw(ArgumentError("Time constant `Td` must be strictly positive"))
+    td_value = unwrap_const(unwrap(Td))
+    if td_value isa Real
+        td_value > 0 ||
+            throw(ArgumentError("Time constant `Td` must be strictly positive"))
+    end
 
     pars = @parameters begin
         rising = rising, [description = "Maximum rising slew rate of SlewRateLimiter"]

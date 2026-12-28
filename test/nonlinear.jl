@@ -158,4 +158,29 @@ end
     @test falling_limiter isa System
     @test_throws ArgumentError SlewRateLimiter(; name = :limiter, rising = -1, falling = 0)
     @test_throws ArgumentError SlewRateLimiter(; name = :limiter, Td = 0)
+    @test_throws ArgumentError SlewRateLimiter(; name = :limiter, Td = Num(-1))
+    @test_throws ArgumentError SlewRateLimiter(;
+        name = :limiter, rising = Num(-1), falling = 0
+    )
+    @test SlewRateLimiter(;
+        name = :limiter, rising = Num(1), falling = Num(1), Td = Num(1)
+    ) isa System
+
+    @parameters unsaturated_td = 1.0 unsaturated_y0 = 0.25
+    @named step_source = Constant(; k = 2.0)
+    @named unsaturated = SlewRateLimiter(;
+        rising = 10.0, falling = -10.0, Td = unsaturated_td, y_start = unsaturated_y0
+    )
+    @named unsaturated_model = System(
+        [connect(step_source.output, unsaturated.input)],
+        t,
+        [],
+        [unsaturated_td, unsaturated_y0];
+        systems = [step_source, unsaturated]
+    )
+    usys = mtkcompile(unsaturated_model)
+    uprob = ODEProblem(usys, [usys.unsaturated_td => 0.5], (0.0, 0.2))
+    usol = solve(uprob, Rodas4(), abstol = 1.0e-10, reltol = 1.0e-10)
+    @test SciMLBase.successful_retcode(usol)
+    @test usol[usys.unsaturated.output.u][end] ≈ 2 - 1.75 * exp(-0.4)
 end
