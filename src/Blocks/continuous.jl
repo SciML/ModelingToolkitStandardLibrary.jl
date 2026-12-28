@@ -614,17 +614,19 @@ linearized around the operating point `x₀, u₀`, we have `y0, u0 = h(x₀, u�
     else
         size(D) == (ny, nu) || error("`D` has to be of dimension ($ny x $nu).")
     end
+    has_equations = !iszero(nx) || !iszero(ny)
+    iszero(nu) && has_equations && throw(ArgumentError("StateSpace requires at least one input when there are state or output equations."))
     @named input = RealInput(nin = nu)
     @named output = RealOutput(nout = ny)
     @variables x(t)[1:nx] = x [
         description = "State variables of StateSpace system $name",
     ]
     states = [x[i] for i in 1:nx]
-    inputs = if iszero(nu) || (iszero(nx) && iszero(ny))
-        Symbolics.Num[]
-    else
+    inputs = if has_equations
         u = input.u
         [u[j] - u0[j] for j in 1:nu]
+    else
+        Symbolics.Num[]
     end
     y = iszero(ny) ? nothing : output.u
     batch_inputs = u0 isa AbstractArray{<:StateSpaceReal}
