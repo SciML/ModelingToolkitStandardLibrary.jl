@@ -1,3 +1,5 @@
+using SymbolicUtils: add_worker, unwrap
+
 """
     Integrator(;name, k = 1, x = 0.0)
 
@@ -612,30 +614,53 @@ linearized around the operating point `x₀, u₀`, we have `y0, u0 = h(x₀, u�
     else
         size(D) == (ny, nu) || error("`D` has to be of dimension ($ny x $nu).")
     end
+    has_equations = !iszero(nx) || !iszero(ny)
+    iszero(nu) && has_equations && throw(ArgumentError("StateSpace requires at least one input when there are state or output equations."))
     @named input = RealInput(nin = nu)
     @named output = RealOutput(nout = ny)
     @variables x(t)[1:nx] = x [
         description = "State variables of StateSpace system $name",
     ]
+    states = [x[i] for i in 1:nx]
+    inputs = if has_equations
+        u = input.u
+        [u[j] - u0[j] for j in 1:nu]
+    else
+        Symbolics.Num[]
+    end
+    y = iszero(ny) ? nothing : output.u
+    batch_inputs = u0 isa AbstractArray{<:StateSpaceReal}
     # pars = @parameters A=A B=B C=C D=D # This is buggy
     eqs = [ # FIXME: if array equations work
         [
-            Differential(t)(x[i]) ~
-                sum(A[i, k] * x[k] for k in 1:nx) +
-                sum(B[i, j] * (input.u[j] - u0[j]) for j in 1:nu)
+            Differential(t)(states[i]) ~
+                state_space_row_sum(A, states, i, true) +
+                state_space_row_sum(B, inputs, i, batch_inputs)
                 for i in 1:nx
         ]..., # cannot use D here
         [
-            output.u[j] ~
-                sum(C[j, i] * x[i] for i in 1:nx) +
-                sum(D[j, k] * (input.u[k] - u0[k]) for k in 1:nu) + y0[j]
+            y[j] ~
+                state_space_row_sum(C, states, j, true) +
+                state_space_row_sum(D, inputs, j, batch_inputs) + y0[j]
                 for j in 1:ny
         ]...,
     ]
-    compose(System(eqs, t, vcat(x...), [], name = name), [input, output])
+    compose(System(eqs, t, states, [], name = name), [input, output])
 end
 
 StateSpace(A, B, C, D = nothing; kwargs...) = StateSpace(; A, B, C, D, kwargs...)
+
+const StateSpaceReal = Union{Integer, AbstractFloat, Rational}
+
+function state_space_row_sum(M, values, i, batch)
+    terms = (M[i, j] * values[j] for j in eachindex(values))
+    # Symbolic coefficients or offsets can make terms share summands; keep their reduction order.
+    if batch && M isa AbstractArray{<:StateSpaceReal} && length(values) > 2 &&
+            unwrap(first(values)) isa BasicSymbolic{SymReal}
+        return Symbolics.Num(add_worker(SymReal, map(unwrap, terms)))
+    end
+    return sum(terms)
+end
 
 symbolic_eps(t) = eps(t)
 @register_symbolic symbolic_eps(t)
