@@ -180,3 +180,66 @@ Base class for a multiple input multiple output (MIMO) continuous system block.
     ]
     return System(eqs, t, vcat(u..., y...), []; name = name, systems = [input, output])
 end
+
+function _struct_field_signal_type(structdef, field)
+    T = fieldtype(structdef, field)
+    T <: Real || throw(ArgumentError("StructIO field `$field` has unsupported type $T"))
+    return T === Bool ? Bool : Real
+end
+
+"""
+    StructInput(; name, structdef)
+
+Input bus with one scalar variable per field of the concrete Julia struct type
+`structdef`. Boolean fields remain Boolean and other real fields use real signals.
+"""
+@connector function StructInput(; name, structdef)
+    fields = map(fieldnames(structdef)) do field
+        T = _struct_field_signal_type(structdef, field)
+        return only(@variables $field(t)::T [input = true])
+    end
+    return System(Equation[], t, collect(fields), []; name)
+end
+
+"""
+    StructOutput(; name, structdef)
+
+Output bus with one scalar variable per field of the same schema used by
+`StructInput`.
+"""
+@connector function StructOutput(; name, structdef)
+    fields = map(fieldnames(structdef)) do field
+        T = _struct_field_signal_type(structdef, field)
+        return only(@variables $field(t)::T [output = true])
+    end
+    return System(Equation[], t, collect(fields), []; name)
+end
+
+@connector function _bool_output(; name)
+    @variables u(t)::Bool [output = true]
+    return System(Equation[], t, [u], []; name)
+end
+
+"""
+    BusSelect(; name, structdef, selected_fields)
+
+Select fields of the input bus `inputbus` in the requested order. Each field
+has an output connector of the same name with a scalar signal `u`. Field names
+must be distinct, and `:inputbus` is reserved for the input connector.
+"""
+@component function BusSelect(; name, structdef, selected_fields)
+    fields = collect(selected_fields)
+    allunique(fields) || throw(ArgumentError("BusSelect fields must be distinct"))
+    schema = fieldnames(structdef)
+    for field in fields
+        field isa Symbol && field in schema || throw(ArgumentError("Unknown BusSelect field `$field`"))
+        field === :inputbus && throw(ArgumentError("`:inputbus` is reserved by BusSelect"))
+    end
+    @named inputbus = StructInput(; structdef)
+    outputs = System[
+        fieldtype(structdef, field) === Bool ? _bool_output(name = field) : RealOutput(name = field)
+            for field in fields
+    ]
+    eqs = [getproperty(inputbus, nameof(output)) ~ output.u for output in outputs]
+    return System(eqs, t; name, systems = [inputbus; outputs])
+end
