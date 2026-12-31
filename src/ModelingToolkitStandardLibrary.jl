@@ -1,7 +1,7 @@
 module ModelingToolkitStandardLibrary
 import SymbolicUtils: unwrap
-using ModelingToolkitBase: System, connect, t_nounits as t
-using PrecompileTools: @compile_workload, @setup_workload
+using ModelingToolkitBase: System, ODEProblem, connect, mtkcompile, @named, t_nounits as t
+using PrecompileTools: @compile_workload
 
 """
   @symcheck J > 0 || throw(ArgumentError("Expected `J` to be positive"))
@@ -25,14 +25,24 @@ include("Electrical/Electrical.jl")
 include("Magnetic/Magnetic.jl")
 include("Hydraulic/Hydraulic.jl")
 
-@setup_workload begin
-    constant = Blocks.Constant(; name = :constant, k = 1.0)
-    integrator = Blocks.Integrator(; name = :integrator, x = 0.0)
-    connections = [connect(constant.output, integrator.input)]
-
-    @compile_workload begin
-        System(connections, t; name = :model, systems = [integrator, constant])
-    end
+# The RC circuit is the canonical workflow of the documentation: connect
+# components, `mtkcompile` and build an `ODEProblem`.
+@compile_workload begin
+    @named resistor = Electrical.Resistor(R = 1.0)
+    @named capacitor = Electrical.Capacitor(C = 1.0, v = 0.0)
+    @named source = Electrical.Voltage()
+    @named constant = Blocks.Constant(k = 1.0)
+    @named ground = Electrical.Ground()
+    connections = [
+        connect(constant.output, source.V),
+        connect(source.p, resistor.p),
+        connect(resistor.n, capacitor.p),
+        connect(capacitor.n, source.n, ground.g),
+    ]
+    @named model = System(
+        connections, t; systems = [resistor, capacitor, source, constant, ground]
+    )
+    ODEProblem(mtkcompile(model), [], (0.0, 1.0))
 end
 
 end
