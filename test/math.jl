@@ -4,6 +4,7 @@ using ModelingToolkitStandardLibrary.Blocks: _dead_zone
 using ModelingToolkit: inputs, unbound_inputs, bound_inputs, t_nounits as t
 using OrdinaryDiffEq: ReturnCode.Success
 using OrdinaryDiffEqRosenbrock: Rodas4
+using SparseArrays: sparse
 
 @testset "Gain" begin
     @named c = Constant(; k = 1)
@@ -315,6 +316,21 @@ end
     K = [1, 2]
     @named gain = MatrixGain(; K)
     # TODO:
+
+    @parameters p q
+    for K in ([2;;], [2, 3], [1 2 3], [1 2 3; 4 5 6], sparse([0 0 0; 1 0 2]), [p 0; q p], complex.([1 2]))
+        nout, nin = size(K, 1), size(K, 2)
+        @named input = RealInput(; nin)
+        @named output = RealOutput(; nout)
+        @named gain = MatrixGain(; K)
+        @test isequal(
+            equations(gain),
+            [output.u[i] ~ sum(K[i, j] * input.u[j] for j in 1:nin) for i in 1:nout]
+        )
+    end
+    @test isempty(equations(MatrixGain(; K = zeros(0, 2), name = :empty)))
+    @test isempty(equations(MatrixGain(; K = zeros(0, 0), name = :empty)))
+    @test_throws ArgumentError MatrixGain(; K = zeros(2, 0), name = :no_inputs)
 end
 
 @testset "Sum" begin
