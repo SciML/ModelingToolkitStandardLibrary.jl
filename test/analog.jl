@@ -846,6 +846,61 @@ end
     end
 end
 
+
+@testset "PMOS mirrors NMOS at nonzero channel-length modulation" begin
+    # Issue #532: PMOS V_DS is <= 0 in conduction, so channel-length modulation is
+    # (1 - lambda * V_DS) = (1 + lambda * |V_DS|). With negated terminal voltages,
+    # the PMOS drain current is the negated NMOS drain current.
+    lambda = 1 / 25
+    k = 20.0e-3
+    R_DS = 100.0
+    function drain_current(device, v_d, v_g, v_s)
+        @named Vd = Voltage()
+        @named Vg = Voltage()
+        @named Vs = Voltage()
+        @named cd = Constant(k = v_d)
+        @named cg = Constant(k = v_g)
+        @named cs = Constant(k = v_s)
+        @named ground = Ground()
+        connections = [
+            connect(cd.output, Vd.V), connect(cg.output, Vg.V), connect(cs.output, Vs.V),
+            connect(Vd.p, device.d), connect(Vg.p, device.g), connect(Vs.p, device.s),
+            connect(Vd.n, Vg.n, Vs.n, ground.g),
+        ]
+        @named model = System(
+            connections, t; systems = [device, Vd, Vg, Vs, cd, cg, cs, ground]
+        )
+        sys = mtkcompile(model)
+        sol = solve(ODEProblem(sys, [], (0.0, 1.0)), Rodas4())
+        @test SciMLBase.successful_retcode(sol)
+        return sol[device.d.i][1]
+    end
+
+    points = [
+        (-5.0, -5.0, -3.0),
+        (0.0, 0.0, 5.0),
+        (4.0, 0.0, 5.0),
+        (5.0, 0.0, 0.0),
+        (5.0, 0.0, 4.0),
+        (-4.0, -1.0, 0.0),
+        (1.0, -2.0, -3.0),
+    ]
+    for (v_d, v_g, v_s) in points
+        @named pmos = PMOS(; k_p = k, V_tp = -1.5, R_DS, lambda)
+        @named nmos = NMOS(; k_n = k, V_tn = 1.5, R_DS, lambda)
+        i_p = drain_current(pmos, v_d, v_g, v_s)
+        i_n = drain_current(nmos, -v_d, -v_g, -v_s)
+        @test i_p ≈ -i_n rtol = 1.0e-8
+    end
+
+    # Saturation current magnitude must grow with |V_DS| when lambda > 0.
+    @named pmos_low = PMOS(; k_p = k, V_tp = -1.5, R_DS, lambda)
+    @named pmos_high = PMOS(; k_p = k, V_tp = -1.5, R_DS, lambda)
+    i_low = drain_current(pmos_low, 3.0, 0.0, 5.0)
+    i_high = drain_current(pmos_high, 0.0, 0.0, 5.0)
+    @test abs(i_high) > abs(i_low)
+end
+
 @testset "NPN Tests" begin
     @component function SimpleNPNCircuit(; name, V_cc = 0.0, V_b = 0.0)
         systems = @named begin
