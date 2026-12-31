@@ -12,6 +12,15 @@ using OrdinaryDiffEqRosenbrock: Rodas4
 
 # using Plots
 
+@testset "MultiSensor guesses" begin
+    @named sensor = MultiSensor()
+    for variable in (@nonamespace(sensor.i), @nonamespace(sensor.v))
+        @test !haskey(ModelingToolkit.initial_conditions(sensor), variable)
+        guess = get(ModelingToolkit.guesses(sensor), variable, nothing)
+        @test Symbolics.value(guess) == 1.0
+    end
+end
+
 @testset "sensors" begin
     @named source = Sine(offset = 1, amplitude = 10, frequency = 5)
     @named voltage = Voltage()

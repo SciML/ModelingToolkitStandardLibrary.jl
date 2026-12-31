@@ -158,8 +158,8 @@ Combines a [`VoltageSensor`](@ref) and a [`CurrentSensor`](@ref).
 
 # States:
 
-  - `v(t)`: [`V`] The voltage across the [`VoltageSensor`](@ref). Defaults to 1.0.
-  - `i(t)`: [`A`] The current across the [`CurrentSensor`](@ref). Defaults to 1.0.
+  - `v(t)`: [`V`] The voltage across the [`VoltageSensor`](@ref), with an initial guess of 1.0.
+  - `i(t)`: [`A`] The current through the [`CurrentSensor`](@ref), with an initial guess of 1.0.
 
 # Connectors:
 
@@ -182,8 +182,8 @@ Combines a [`VoltageSensor`](@ref) and a [`CurrentSensor`](@ref).
     end
 
     vars = @variables begin
-        i(t) = 1.0
-        v(t) = 1.0
+        i(t), [guess = 1.0]
+        v(t), [guess = 1.0]
     end
 
     equations = Equation[
