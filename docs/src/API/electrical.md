@@ -55,3 +55,13 @@ MultiSensor
 Voltage
 Current
 ```
+
+## Machines
+
+```@meta
+CurrentModule = ModelingToolkitStandardLibrary.Electrical.Machines
+```
+
+```@docs
+PMSM
+```

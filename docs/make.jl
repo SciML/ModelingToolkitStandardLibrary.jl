@@ -6,6 +6,7 @@ using ModelingToolkitStandardLibrary.Mechanical.Rotational
 using ModelingToolkitStandardLibrary.Magnetic
 using ModelingToolkitStandardLibrary.Magnetic.FluxTubes
 using ModelingToolkitStandardLibrary.Electrical
+using ModelingToolkitStandardLibrary.Electrical.Machines
 using ModelingToolkitStandardLibrary.Thermal
 using ModelingToolkitStandardLibrary.Hydraulic
 using ModelingToolkitStandardLibrary.Hydraulic.IsothermalCompressible
@@ -28,6 +29,7 @@ makedocs(
         ModelingToolkitStandardLibrary.Magnetic,
         ModelingToolkitStandardLibrary.Magnetic.FluxTubes,
         ModelingToolkitStandardLibrary.Electrical,
+        ModelingToolkitStandardLibrary.Electrical.Machines,
         ModelingToolkitStandardLibrary.Thermal,
         ModelingToolkitStandardLibrary.Hydraulic,
         ModelingToolkitStandardLibrary.Hydraulic.IsothermalCompressible,
