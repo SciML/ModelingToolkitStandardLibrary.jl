@@ -3,6 +3,7 @@ using ModelingToolkitStandardLibrary.Blocks
 using ModelingToolkit: t_nounits as t
 using OrdinaryDiffEq: ReturnCode.Success
 using OrdinaryDiffEqRosenbrock: Rodas4
+using SparseArrays: sparse
 using Test
 
 #=
@@ -147,6 +148,45 @@ end
     @test sol[ss.x[1]][end] ≈ 0 atol = 1.0e-3 # Test that x did not move
     @test sol[ss.x[2]][end] ≈ 0 atol = 1.0e-3
     @test sol[ss.output.u[1]][end] ≈ y0[] atol = 1.0e-3 # Test that the output equals the operating point
+end
+
+@testset "StateSpace equation equivalence" begin
+    @parameters p q
+    A = [1.0 2 -3; 0 4 1; 0 0 0]
+    B = [0.0 2 3 1; 1 0 1 0; 0 0 0 0]
+    C = [1.0 2 3; 0 2 0]
+    D = [0.0 1 2 3; 1 0 4 0]
+    for (A, B, C, D, u0) in (
+            ([1;;], [2], [3;;], nothing, [4]),
+            (A, B, C, D, [1.0, 2, 0, 4]),
+            (sparse(A), sparse(B), sparse(C), sparse(D), zeros(4)),
+            (A, B, C, zeros(2, 4), [p, q, 0, p]),
+            ([p q p; 0 p 0; q 0 0], [p q p; q 0 p; 0 0 0], [p q p], [p q p], [p, q, 0]),
+            (A, B, zeros(0, 3), nothing, zeros(4)),
+        )
+        nx, nu, ny = size(A, 1), size(B, 2), size(C, 1)
+        initial, y0 = collect(1:nx), collect(1:ny)
+        @named ss = StateSpace(; A, B, C, D, x = initial, u0, y0)
+        @named input = RealInput(; nin = nu)
+        @named output = RealOutput(; nout = ny)
+        @variables x(t)[1:nx] = initial [description = "State variables of StateSpace system ss"]
+        Dref = isnothing(D) || iszero(D) ? zeros(ny, nu) : D
+        expected = [
+            [
+                Differential(t)(x[i]) ~
+                    sum(A[i, k] * x[k] for k in 1:nx) +
+                    sum(B[i, j] * (input.u[j] - u0[j]) for j in 1:nu) for i in 1:nx
+            ]...,
+            [
+                output.u[i] ~
+                    sum(C[i, j] * x[j] for j in 1:nx) +
+                    sum(Dref[i, k] * (input.u[k] - u0[k]) for k in 1:nu) + y0[i] for i in 1:ny
+            ]...,
+        ]
+        @test isequal(equations(ss), expected)
+    end
+    @test_throws ErrorException StateSpace(; A, B, C, D = ones(3, 4), name = :invalid)
+    @test_throws ArgumentError StateSpace(; A, B = zeros(3, 0), C, name = :no_inputs)
 end
 
 """
