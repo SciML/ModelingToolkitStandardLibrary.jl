@@ -846,6 +846,47 @@ end
     end
 end
 
+@testset "PMOS mirrors NMOS with channel-length modulation" begin
+    V_tp, k, R_DS, lambda = -1.5, 20.0e-3, 100.0, 1 / 25
+    # A PMOS with every node voltage negated carries the negated NMOS current.
+    function drain_current(component, v_d, v_g, v_s)
+        @named transistor = component()
+        @named Vd = Voltage()
+        @named Vg = Voltage()
+        @named Vs = Voltage()
+        @named cd = Constant(k = v_d)
+        @named cg = Constant(k = v_g)
+        @named cs = Constant(k = v_s)
+        @named ground = Ground()
+        connections = [
+            connect(cd.output, Vd.V), connect(cg.output, Vg.V), connect(cs.output, Vs.V),
+            connect(Vd.p, transistor.d), connect(Vg.p, transistor.g),
+            connect(Vs.p, transistor.s),
+            connect(Vd.n, Vg.n, Vs.n, ground.g),
+        ]
+        @named model = System(
+            connections, t; systems = [transistor, Vd, Vg, Vs, cd, cg, cs, ground]
+        )
+        sys = mtkcompile(model)
+        sol = solve(ODEProblem(sys, [], (0.0, 1.0)), Rodas4())
+        @test SciMLBase.successful_retcode(sol)
+        return sol[transistor.d.i][1]
+    end
+    # (v_d, v_g, v_s): cutoff, saturation and triode, in both orientations
+    for (v_d, v_g, v_s) in (
+            (0.0, 0.0, 5.0), (4.0, 0.0, 5.0), (5.0, 0.0, 0.0), (5.0, 0.0, 4.0), (0.0, 5.0, 5.0),
+        )
+        i_p = drain_current(
+            (; name) -> PMOS(; name, V_tp, k_p = k, R_DS, lambda), v_d, v_g, v_s
+        )
+        i_n = drain_current(
+            (; name) -> NMOS(; name, V_tn = -V_tp, k_n = k, R_DS, lambda),
+            -v_d, -v_g, -v_s
+        )
+        @test i_p ≈ -i_n rtol = 1.0e-10
+    end
+end
+
 @testset "NPN Tests" begin
     @component function SimpleNPNCircuit(; name, V_cc = 0.0, V_b = 0.0)
         systems = @named begin
