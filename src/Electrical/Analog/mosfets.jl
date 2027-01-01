@@ -87,7 +87,7 @@ end
 """
     PMOS(;name, V_tp, R_DS, lambda)
 
-Creates an N-type MOSFET transistor
+Creates a P-type MOSFET transistor
 
     # Structural Parameters
         - `use_transconductance`: If `true` the parameter `k_p` needs to be provided, and is used in the calculation of the current
@@ -157,9 +157,9 @@ Based on the MOSFET models in (Sedra, A. S., Smith, K. C., Carusone, T. C., & Ga
             -V_DS / R_DS,
             ifelse(
                 V_DS > (V_GS - V_tp),
-                k_p * (1 + lambda * V_DS) * ((V_GS - V_tp) - V_DS / 2) * V_DS -
+                k_p * (1 - lambda * V_DS) * ((V_GS - V_tp) - V_DS / 2) * V_DS -
                     V_DS / R_DS,
-                ((k_p * (V_GS - V_tp)^2) / 2) * (1 + lambda * V_DS) - V_DS / R_DS
+                ((k_p * (V_GS - V_tp)^2) / 2) * (1 - lambda * V_DS) - V_DS / R_DS
             )
         ),
         g.i ~ 0,
